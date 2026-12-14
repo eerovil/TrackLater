@@ -16,8 +16,9 @@ paused_label = "paused"
 main = "eerovil"
 
 [policy]
-# How much the reviewers leave out (eerovil/agentdeck#5344): strict, normal or light.
-review_strictness = "normal"
+# How much the reviewers leave out (eerovil/agentdeck#5344): strict, normal or light. Light
+# outside client projects (eerovil/agentdeck#5510): it also runs fewer reviewer chats.
+review_strictness = "light"
 merge_method = "merge"
 worker_cap = 3
 terminal_recheck_s = 900
