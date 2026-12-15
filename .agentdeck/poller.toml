@@ -29,6 +29,7 @@ core_reserve = 500
 id = "TrackLater"
 holds_issues = true
 holds_code = true
+review_package = true   # every code review runs as one prepared Codex call (agentdeck#5553)
 # The worker proves each head with an `agentdeck job` running the suite (see AGENTS.md).
 verification = "agentdeck_job"
 
