@@ -193,7 +193,7 @@ def _bridge(sessions: List[tuple], gap=GROUP_BRIDGE) -> List[tuple]:
 
 
 def gather_signal(start_date: datetime, end_date: datetime) -> Dict[str, str]:
-    """Per-LOCAL-day text digest of git + bridged AW activity.
+    """Per-LOCAL-day text digest of git, bridged AW activity and chat presence.
 
     Returns {`YYYY-MM-DD`: digest}. We widen the query window so a local day's
     late-evening / early-morning activity (which lands on an adjacent UTC date)
@@ -223,6 +223,21 @@ def gather_signal(start_date: datetime, end_date: datetime) -> Dict[str, str]:
              _file_hint(row.text or ''))
         )
 
+    # The `claude` row: blocks of messages the person typed in a work chat. It
+    # says when he was at the keyboard; agents commit around the clock, so
+    # commits cannot (eerovil/tracklater#50).
+    chat_rows = Entry.query.filter(
+        Entry.module == 'claude',
+        Entry.group.isnot(None),
+        Entry.start_time >= win_start,
+        Entry.start_time <= win_end,
+    ).order_by(Entry.start_time).all()
+    by_day_chat: Dict[str, Dict[str, list]] = defaultdict(lambda: defaultdict(list))
+    for row in chat_rows:
+        ls = _to_local(row.start_time)
+        le = _to_local(row.end_time) if row.end_time else ls
+        by_day_chat[ls.strftime('%Y-%m-%d')][row.group].append((ls, le))
+
     by_day_aw: Dict[str, Dict[str, list]] = defaultdict(lambda: defaultdict(list))
     for row in aw_rows:
         if not row.end_time or not row.group:
@@ -231,22 +246,34 @@ def gather_signal(start_date: datetime, end_date: datetime) -> Dict[str, str]:
         by_day_aw[ls.strftime('%Y-%m-%d')][row.group].append((ls, le))
 
     lo, hi = start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d')
-    days = sorted(d for d in (set(by_day_commits) | set(by_day_aw)) if lo <= d <= hi)
+    days = sorted(
+        d for d in (set(by_day_commits) | set(by_day_aw) | set(by_day_chat))
+        if lo <= d <= hi
+    )
     digests: Dict[str, str] = {}
     for day in days:
         dow = datetime.strptime(day, '%Y-%m-%d').strftime('%a')
         lines = [f'## {day} ({dow})']
         aw = by_day_aw.get(day, {})
+        chat = by_day_chat.get(day, {})
         commits = by_day_commits.get(day, [])
         # The union first: per-group spans have holes wherever the work moved to
         # another client, and reading those holes as breaks is what makes a fill
-        # too conservative. Commits count as activity here -- a stretch of
-        # commits with no window activity is still work.
+        # too conservative.
         union = [span for spans in aw.values() for span in spans]
-        union += [
-            (local - COMMIT_SPAN, local + COMMIT_SPAN)
-            for local, _, _, _, _ in commits
-        ]
+        if chat:
+            # Presence: typed chat messages plus window activity, both made by
+            # the person. Commits only say which client and what was done.
+            union += [span for spans in chat.values() for span in spans]
+            source = 'typed chat messages + window activity, bridged'
+        else:
+            # No chat on this day: a stretch of commits with no window activity
+            # is still work.
+            union += [
+                (local - COMMIT_SPAN, local + COMMIT_SPAN)
+                for local, _, _, _, _ in commits
+            ]
+            source = 'all groups + commits, bridged'
         work_sessions = _bridge(union, gap=SESSION_BRIDGE)
         if work_sessions:
             total = sum((e - s).total_seconds() for s, e in work_sessions) / 3600
@@ -254,7 +281,7 @@ def gather_signal(start_date: datetime, end_date: datetime) -> Dict[str, str]:
                 f'{s.strftime("%H:%M")}-{e.strftime("%H:%M")}' for s, e in work_sessions
             )
             lines.append(
-                f'  WORK SESSIONS (all groups + commits, bridged '
+                f'  WORK SESSIONS ({source} '
                 f'{int(SESSION_BRIDGE.total_seconds() // 60)}min): '
                 f'{total:.1f}h  [{spans}]'
             )
@@ -262,6 +289,19 @@ def gather_signal(start_date: datetime, end_date: datetime) -> Dict[str, str]:
                 '    ^ These are the day\'s real work spans. Bill them contiguously; '
                 'the gaps BETWEEN them are the only real breaks.'
             )
+            if chat:
+                lines.append(
+                    '    ^ Built from presence (when the person typed in a work chat). '
+                    'Agents commit around the clock: commits outside these spans are '
+                    'NOT work time; use them only for client and title.'
+                )
+        if chat:
+            lines.append('  Typed chat messages per group (presence) '
+                         '-- for WHICH client, not whether you were working:')
+            for group, sessions in sorted(chat.items()):
+                merged = _bridge(sessions)
+                spans = ', '.join(f'{s.strftime("%H:%M")}-{e.strftime("%H:%M")}' for s, e in merged)
+                lines.append(f'    {group}: [{spans}]')
         if aw:
             lines.append('  ActivityWatch per group (bridged 15min) '
                          '-- for WHICH client, not whether you were working:')
@@ -315,7 +355,7 @@ def build_day_prompt(
         + '\n  '.join(prior_titles)
         if prior_titles else ''
     )
-    return f"""You reconstruct manual billing time entries from git + ActivityWatch data.
+    return f"""You reconstruct manual billing time entries from git, ActivityWatch and chat data.
 Follow the guidebook below EXACTLY — it encodes the user's real billing behaviour.
 
 ================ GUIDEBOOK ================
@@ -333,9 +373,10 @@ TASK: produce the billing entries for {day} by applying every rule in the
 guidebook — sub-project folding, client selection thresholds, branch-slug titles,
 bridged billable hours with the weekday-daytime / evening / weekend rules, and
 blocks snapped to :00/:30.
-- MANDATORY CONTIGUITY: start from the `WORK SESSIONS` line — it is the union of
-  every group's activity plus every commit, already bridged, and it is the day's
-  real shape. Round each session outward to :30 (start down, end up) and TILE it
+- MANDATORY CONTIGUITY: start from the `WORK SESSIONS` line — it is already
+  bridged and it is the day's real shape. When it is built from presence (typed
+  chat messages), commits outside it are agents working alone: never bill them
+  and never stretch a session to reach them; they only pick client and title. Round each session outward to :30 (start down, end up) and TILE it
   end to end with entries: consecutive entries inside one session MUST touch
   (one's end == the next's start). Leaving 30 or 60 min unbilled between two
   entries of the same session is WRONG — that time belongs to one of them.
