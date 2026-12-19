@@ -169,7 +169,8 @@ def _file_hint(text: str, cap: int = 3) -> str:
 
 # Per-group AW bridging: matches the tracker's idle setting.
 GROUP_BRIDGE = timedelta(minutes=15)
-# Whole-day session bridging, across every group and including commits. Commits
+# Whole-day session bridging, across every group: presence (typed chat messages
+# + window activity), or every signal including commits on a day without chats. Commits
 # are instants, so a tighter gap would shred a continuous stretch of work into
 # one "session" per commit; 30 min is short enough to still expose a real break.
 SESSION_BRIDGE = timedelta(minutes=30)

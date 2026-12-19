@@ -113,8 +113,9 @@ only stops at a real break. It is the total of the **§2 work sessions** — the
 cross-group union (presence, or every signal on a day without chats) — so:
 
 1. Use **classified (work-grouped) events only** — never unclassified ones (those
-   include leisure apps and would inflate the total). Commits count regardless of
-   which group they land in.
+   include leisure apps and would inflate the total). On a day without chat
+   messages, commits count regardless of which group they land in; on a day with
+   them, commits never add time and only pick client and title.
 2. Pool **every group's events together** and sort by time, then merge across the
    session gap (§2). Merging group-by-group and adding up the results
    systematically under-counts: it charges you for every client switch.
