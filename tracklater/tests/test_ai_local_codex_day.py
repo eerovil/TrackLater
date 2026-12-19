@@ -230,3 +230,75 @@ def test_isolated_commit_is_not_a_zero_length_session(app_db_with_signal):
         if 'WORK SESSIONS' in line
     )
     assert '19:55-20:05' in line  # nominal width, not 20:00-20:00
+
+
+@pytest.fixture()
+def app_db_with_presence(monkeypatch, db):
+    """Agents commit all night; the person typed in work chats 07:00-17:00."""
+    import os
+    import tempfile
+    from flask import Flask
+    from tracklater import settings
+    from tracklater.models import Entry
+
+    monkeypatch.setattr(settings, 'TIMEZONE', 'Europe/Helsinki', raising=False)
+    app = Flask(__name__)
+    path = os.path.join(tempfile.gettempdir(), 'tracklater_codex_presence.db')
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///{}'.format(path)
+    app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+    db.init_app(app)
+
+    def utc(h, m, day=9):
+        return datetime(2026, 11, day, h - 2, m)  # Helsinki is UTC+2 in November
+
+    with app.app_context():
+        db.create_all()
+        db.session.query(Entry).delete()
+        rows = [
+            Entry(module='gitmodule', id='night-{}'.format(h), group='outdoor',
+                  start_time=utc(h, 15), text='outdoor [master] - agent: fix')
+            for h in (2, 3, 4, 5)
+        ]
+        rows += [
+            Entry(module='claude', id='c-1', group='outdoor',
+                  start_time=utc(7, 0), end_time=utc(7, 10)),
+            Entry(module='claude', id='c-2', group='storm',
+                  start_time=utc(7, 30), end_time=utc(11, 0)),
+            Entry(module='claude', id='c-3', group='outdoor',
+                  start_time=utc(12, 0), end_time=utc(16, 58)),
+            # A personal chat (no group) is not presence.
+            Entry(module='claude', id='c-4', group=None,
+                  start_time=utc(21, 0), end_time=utc(21, 5)),
+            # The next day has commits only: the old rule still applies.
+            Entry(module='gitmodule', id='next-1', group='outdoor',
+                  start_time=utc(9, 0, day=10), text='outdoor [master] - x'),
+        ]
+        db.session.add_all(rows)
+        db.session.commit()
+        yield codex.gather_signal(datetime(2026, 11, 9), datetime(2026, 11, 10, 23, 59))
+        db.session.remove()
+        db.drop_all()
+    if os.path.exists(path):
+        os.remove(path)
+
+
+def _sessions(digest):
+    return next(line for line in digest.splitlines() if 'WORK SESSIONS' in line)
+
+
+def test_presence_decides_work_sessions_not_night_commits(app_db_with_presence):
+    """eerovil/tracklater#50: on 2026-11-09 the fill billed agents' night commits
+    and stopped at 11:00, though the person typed in chats until 17:00."""
+    digest = app_db_with_presence['2026-11-09']
+    line = _sessions(digest)
+    assert 'typed chat messages' in line
+    assert '[07:00-11:00, 12:00-16:58]' in line
+    assert '21:00' not in line  # ungrouped chat left out
+    # Night commits are still listed, for client and title.
+    assert '02:15 outdoor' in digest
+    assert 'outdoor: [07:00-07:10, 12:00-16:58]' in digest
+
+
+def test_day_without_chats_still_counts_commits(app_db_with_presence):
+    line = _sessions(app_db_with_presence['2026-11-10'])
+    assert 'commits' in line and '08:55-09:05' in line

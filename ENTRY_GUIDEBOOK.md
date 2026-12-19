@@ -68,19 +68,26 @@ Read these from your tracker config (do not bake names into this file):
 session is a continuous stretch of work; the blocks you bill are a partition *of*
 those sessions, not a scattering inside them.
 
-**Build sessions from the union of every signal:**
+**Build sessions from presence when the day has it.** Presence is the times you
+typed a message in a work chat (the `claude` row) plus window activity: both are
+you at the keyboard. Agents commit around the clock, so on a day with presence:
 
-1. Take **all** activity spans from **every group at once** — not one group at a
-   time — plus **every commit** (a commit is work even with no window activity
-   behind it; give it a few minutes of nominal width).
+1. Take **all** presence spans from **every group at once** — not one group at a
+   time. Commits do **not** add to the sessions: a commit outside them is an agent
+   working alone. Commits only decide the client and the title.
 2. Merge anything separated by **≤ 30 min**. What remains are the day's sessions.
-3. **Round each session outward to :30** — start down, end up. The block should
+
+On a day without any chat messages, fall back to the union of every signal: all
+activity spans plus **every commit** (a commit is work even with no window
+activity behind it; give it a few minutes of nominal width), merged the same way.
+
+**Either way, round each session outward to :30** — start down, end up. The block should
    cover the session, not sit inside it.
 
 > **The single biggest source of under-billing is reading one group's activity
 > spans as the day's shape.** Per-group spans are full of holes, because the work
 > moved to another client — the holes are *client switches*, not breaks. A gap in
-> outdoor's spans that storm's activity or anyone's commits fill is not a break.
+> outdoor's spans that storm's activity fills is not a break.
 > **Per-group spans answer WHICH client, never WHETHER you were working.**
 
 - **Inside a session, blocks are contiguous — back-to-back with no gaps.** If two
@@ -92,8 +99,9 @@ those sessions, not a scattering inside them.
 - A fixed default start (e.g. the start of your workday) is a fine fallback when
   the first session's start is ambiguous.
 - **Genuinely dead windows still stay empty**, but the bar is a real one: no
-  activity in *any* group **and** no commits, for over 30 min. A window with
-  commits in it is never dead, however sparse the window activity.
+  activity in *any* group **and** no commits, for over 30 min. On a day without
+  chat messages, a window with commits in it is never dead, however sparse the
+  window activity. On a day with presence, commits alone never make a window live.
 
 ---
 
@@ -102,11 +110,12 @@ those sessions, not a scattering inside them.
 **Never compute activity time by summing event durations**, and never by summing
 one group's spans. Real working time is *continuous and bridges short pauses*; it
 only stops at a real break. It is the total of the **§2 work sessions** — the
-cross-group, commit-inclusive union — so:
+cross-group union (presence, or every signal on a day without chats) — so:
 
 1. Use **classified (work-grouped) events only** — never unclassified ones (those
-   include leisure apps and would inflate the total). Commits count regardless of
-   which group they land in.
+   include leisure apps and would inflate the total). On a day without chat
+   messages, commits count regardless of which group they land in; on a day with
+   them, commits never add time and only pick client and title.
 2. Pool **every group's events together** and sort by time, then merge across the
    session gap (§2). Merging group-by-group and adding up the results
    systematically under-counts: it charges you for every client switch.

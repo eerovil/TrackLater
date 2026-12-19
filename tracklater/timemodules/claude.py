@@ -58,6 +58,10 @@ DECK_PREFIXES = (
     # Wrapped messages with none of the person's words in them (see WRAPPERS).
     'Deck notes that came while', '(From the deck:', 'Start new work from here: file it',
     'Without calling any tool', 'Base directory for this skill',
+    # Relays from other chats and the deck's review and epic events.
+    'Sub-issue ', 'Keeper step ', 'The person answered sub-issue',
+    'The Work passed review', 'The Work needs changes', 'This chat moved from',
+    'Note from the AgentDeck agent', 'A temporary secret named',
 )
 # AgentDeck's wrappers around the person's own words (group 1), which are kept.
 WRAPPERS = (
