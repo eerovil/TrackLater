@@ -309,7 +309,7 @@ def test_p13_failures_are_seen(world, page):
     page.day().get_by_role('button', name='Fill').click()
     expect(page.day()).to_contain_text('Messages could not be read')
     expect(page.day()).to_contain_text('not filled, as your chat messages could not be read')
-    expect(page.tab.locator('#notices')).to_contain_text('no such folder')
+    expect(page.tab.get_by_text('no such folder')).to_have_count(1)
     world.problems.clear()
     world.run('fetch', '2026-03-02', '2026-03-08')
     world.draft()

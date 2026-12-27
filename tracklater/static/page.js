@@ -70,6 +70,10 @@ function drawNotices() {
   const {week, job, failed} = state, found = [];
   const add = (kind, text, button = '') =>
     found.push(`<div class="notice ${kind}"><span>${text}</span>${button}</div>`);
+  // A source that failed on a shown day has its own, longer lasting notice below.
+  const told = Object.entries(week?.fetches || {}).flatMap(([source, days]) =>
+    Object.values(days).map((read) => `${source}: ${read.error}`));
+  const notes = (job?.notes || []).filter((text) => !told.includes(text));
   const again = '<button data-do="fetch">Read again</button>';
   if (failed) add('bad', esc(failed), '<button data-do="reload">Try again</button>');
   if (week?.trial) add('warn', 'This is a trial copy. It never writes to Kimai.');
@@ -77,9 +81,9 @@ function drawNotices() {
     add('', job.cancelled ? 'Stopping…' : `${esc(job.doing || 'Starting')}${
       job.kind === 'fill' ? ` (${job.done} of ${count(job.days.length, 'day')} done)` : ''}…`,
     job.cancelled ? '' : '<button data-do="cancel">Cancel</button>');
-  } else if (job?.notes.length && localStorage.getItem(DISMISSED) !== noteKey(job)) {
+  } else if (notes.length && localStorage.getItem(DISMISSED) !== noteKey(job)) {
     add('warn', `<strong>${job.kind === 'fill' ? 'Filling' : 'Reading'} did not go all the way</strong>
-      ${job.notes.map((text) => `<br>${esc(text)}`).join('')}`,
+      ${notes.map((text) => `<br>${esc(text)}`).join('')}`,
     '<button data-do="dismiss">Close</button>');
   }
   if (week && !job?.running) {

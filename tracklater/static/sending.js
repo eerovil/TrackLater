@@ -64,8 +64,11 @@ async function send(done) {
     warnings = answer.warnings;
     return draw();
   }
-  const refused = Object.entries(answer.refused).map(([id, why]) =>
-    `${name(items.find((item) => item.id === +id))}: ${why}`);
+  const reasons = {};   // many entries may be refused for the same reason
+  for (const [id, why] of Object.entries(answer.refused)) {
+    (reasons[why] ||= []).push(name(items.find((item) => item.id === +id)));
+  }
+  const refused = Object.entries(reasons).map(([why, names]) => [why, ...names].join('\n'));
   const unclear = answer.unclear
     ? 'Kimai gave no clear answer to one entry. It stays marked in the week. Read Kimai again to '
       + 'see whether it arrived.' : '';
@@ -77,7 +80,7 @@ async function send(done) {
 
 function tell(lines) {
   box.innerHTML = `<h2>Not everything was sent</h2><div role="alert">${lines.filter(Boolean)
-    .map((text) => `<p>${esc(text)}</p>`).join('')}</div>
+    .map((text) => `<p class="lines">${esc(text)}</p>`).join('')}</div>
     <div class="foot"><button class="main" data-send="no">Close</button></div>`;
 }
 

@@ -48,7 +48,7 @@ Feature: Changing entries by hand
       # Now: it is saved at 8:30
 
     # Old: daytimeline.vue.js onMove
-    # Test: none
+    # Test: tests/test_page.py::test_p5_an_entry_is_dragged_and_resized_on_half_hours
     @page
     Scenario: Times snap to half-hours
       Given I drag an entry
@@ -56,9 +56,51 @@ Feature: Changing entries by hand
       Then its edges go to the nearest half-hour and it is at least half an hour long
 
     # Old: home.vue.js entriesByDategroup
-    # Test: none
+    # Test: tests/test_page.py::test_p1_a_week_is_shown_with_its_newest_day_first
     @page
     Scenario: Days are listed with the newest first
       Given a week is open
       When I look at it
       Then each day shows its date and its hours in Kimai
+
+  Rule: The page
+
+    # Old: none
+    # Test: tests/test_page.py::test_p2_hovering_shows_what_is_there
+    @page
+    Scenario: Hovering shows what is there
+      Given a week is open
+      When I hover over a time on a row
+      Then I see the entry at that time and the traces within 7 minutes of it
+
+    # Old: none
+    # Test: tests/test_page.py::test_p3_clicking_a_row_opens_the_raw_data_of_that_half_hour
+    @page
+    Scenario: Clicking a row opens its raw data
+      Given a day has traces
+      When I click a row other than Billed
+      Then I see the raw data of that half-hour, with search and a filter for each source
+
+    # Old: none
+    # Test: tests/test_page.py::test_p8_what_the_checks_left_out_can_be_added_back
+    @page
+    Scenario: What the checks left out
+      Given a fill left hours out
+      When I look at the day
+      Then they are striped with the reason, and "Add back" makes them a draft
+
+    # Old: none
+    # Test: tests/test_page.py::test_p11_a_warning_asks_again_and_the_hard_limit_refuses
+    @page
+    Scenario: Sending
+      Given there are drafts
+      When I press Send
+      Then I see what goes to Kimai, and a warning needs a second press
+
+    # Old: none
+    # Test: tests/test_page.py::test_p13_failures_are_seen
+    @page
+    Scenario: Failures are seen
+      Given a source failed, a day was not filled or a send got no clear answer
+      When I open the week
+      Then the page says so on the day and at the top

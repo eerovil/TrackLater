@@ -18,14 +18,17 @@ A part uses only the ones before it (`tests/test_parts.py` holds the exact list)
   caller of `write`. A draft is saved as `sending` before its request leaves.
 - `checks.py` holds the billing rules. Do not repeat them in the page, a prompt or a guide.
 - A failed read is an error to show, never an empty day.
+- The page (`tracklater/static/`, plain JavaScript modules, no build step) shows what the server
+  says and works out no rule or total itself. Put every text in it through `esc`.
 - Times are stored as UTC seconds. Only `times.py` turns them into days and clocks.
 
 ## Running the tests
 
     uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e '.[test]'
+    .venv/bin/playwright install chromium
     .venv/bin/pytest -q && .venv/bin/mypy && .venv/bin/flake8
 
-They take seconds and use a fake Kimai. `Python application` on GitHub runs the same three.
+They take under a minute and use a fake Kimai; `tests/test_page.py` drives the page in a browser. `Python application` on GitHub runs the same three.
 Prove a pull request's head with them as an `agentdeck job --verification`.
 
 ## Trying it

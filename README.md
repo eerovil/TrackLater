@@ -12,8 +12,7 @@ TrackLater leaves out the half-hours you were not there, asks about weekends and
 points out long days and full months. You correct the drafts and press Send, and only then do they
 go to [Kimai](https://www.kimai.org).
 
-Version 2 is a rewrite and not released yet: the server is ready, the page is being built. For
-Toggl, Clockify, Jira, Taiga, GitHub, Slack or Thyme, use version 1.6.1.
+Version 2 is a rewrite and not released yet. For Toggl, Clockify, Jira, Taiga, GitHub, Slack or Thyme, use version 1.6.1.
 
 ## Running
 

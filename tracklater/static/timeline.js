@@ -29,7 +29,7 @@ function setClock() {
 function note(item) {
   if (item.state === 'billed') return 'In Kimai';
   if (item.state === 'sending') return 'Sent, no answer yet';
-  if (item.state === 'left_out') return 'Left out';
+  if (item.state === 'left_out') return `Left out. ${item.reason}`;
   if (item.op === 'delete') return 'To be deleted';
   return item.op === 'change' ? 'Change waits for Send' : item.name || 'Choose a project';
 }
