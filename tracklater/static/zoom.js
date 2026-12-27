@@ -10,7 +10,7 @@ const STEPS = [[200, 15], [110, 30], [55, 60], [28, 120], [0, 240]];  // hour's 
 
 const box = document.querySelector('#days');
 let hour = innerWidth <= 760 ? PHONE : null;   // pixels for an hour, or null for the whole day
-let left = null;        // the minute at the left edge, or null for the start
+let left = hour && 8 * 60;   // the minute at the left edge (a phone opens at 8), null for the start
 let shared = 0;         // the same in pixels, as every day has it now
 let pinch = null;
 let marked = '';

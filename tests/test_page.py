@@ -420,6 +420,7 @@ def test_p15_on_a_phone(browser, world):
                 is_mobile=True)
     try:
         page.open()
+        page.wait(lambda: abs(across(page)[0] - 480) <= 1)   # the workday, not the night
         assert page.tab.evaluate('document.documentElement.scrollWidth') == 390
         assert page.day().locator('.scroll').evaluate('one => one.scrollWidth') > 800
         page.block('Cart').tap()

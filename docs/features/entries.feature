@@ -98,6 +98,14 @@ Feature: Changing entries by hand
       Then the page says so on the day and at the top
 
     # Old: none
+    # Test: tests/test_page.py::test_p15_on_a_phone
+    @page
+    Scenario: Opening on a phone
+      Given a phone's screen is too narrow for a whole day
+      When I open the week
+      Then every day starts at 8 in the morning
+
+    # Old: none
     # Test: tests/test_page.py::test_p18_ctrl_and_the_wheel_zoom_around_the_pointer, tests/test_page.py::test_p19_two_fingers_zoom_on_a_phone
     @page
     Scenario: Zooming the timeline
