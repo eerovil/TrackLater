@@ -259,6 +259,24 @@ def test_well_read_old_chats_are_not_read_again(busy, monkeypatch):
     assert len(busy.traces(SATURDAY)) == 1
 
 
+def test_days_whose_chats_may_be_deleted_are_not_filled(busy, monkeypatch):
+    now = 'tracklater.jobs.time.time'
+    monkeypatch.setattr(now, lambda: float(at('2026-04-04', '23:59')))
+    busy.jobs.fetch(jobs.Job('fetch', [FRIDAY]))
+    assert busy.week()['fetches']['chats'][FRIDAY]['error'] is None
+    kept = busy.traces()
+    busy.found['chats'] = []
+    busy.message(MONDAY, '09:00')
+    monkeypatch.setattr(now, lambda: float(at('2026-04-15', '12:00')))
+    job = jobs.Job('fill', [MONDAY, FRIDAY])
+    busy.jobs.fill(job, False)
+    assert jobs.GONE in busy.week()['fetches']['chats'][MONDAY]['error']
+    assert len(busy.traces(MONDAY)) == 1 and busy.day(MONDAY)['drafts'] == []
+    assert f'({MONDAY} to {MONDAY})' in job.notes[0]
+    assert job.notes[1].startswith(f'{MONDAY}: not filled') and len(job.notes) == 2
+    assert kept and busy.traces() == kept and spans(busy.day()) == [('08:00', '10:00')]
+
+
 def test_an_entry_that_ends_before_it_starts_is_a_bad_answer(busy):
     busy.answers[FRIDAY] = [('11:00', '10:00', PROJECT, 'Cart')]
     assert 'ends before it starts' in busy.run('fill')['notes'][0]

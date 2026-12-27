@@ -13,9 +13,16 @@ from .sources import chats, git, mac
 from .store import Draft, Store, Trace
 from .times import Clock
 
-KEPT_AFTER = 21 * 86400   # AgentDeck's log, which tells the person's messages best, lasts 30 days
+# How long after a day its chats can be read well, and at all. AgentDeck's log, which tells the
+# person's messages best, lasts 30 days. Claude Code deletes a chat 30 days after its last use.
+LOGGED, KEPT = 21 * 86400, 29 * 86400
+GONE = 'Claude Code may already have deleted chats of days this old'
 SOURCES = {'chats': chats.read, 'mac': mac.read, 'git': git.read}
 log = logging.getLogger(__name__)
+
+
+def _error(problems: list[str]) -> str | None:
+    return '; '.join(problems)[:500] or None
 
 
 @dataclass
@@ -74,7 +81,7 @@ class Jobs:
         start = self.clock.bounds(job.days[0])[0]
         end = self.clock.bounds(past[-1] if past else job.days[0])[1]
         for name, read in SOURCES.items():
-            wanted = self._unread(past) if name == 'chats' else past
+            wanted = [d for d in past if name != 'chats' or not self._best_kept(d)]
             if job.cancelled:
                 return
             if not wanted:
@@ -82,10 +89,12 @@ class Jobs:
             job.doing = f'Reading {name}'
             first = self.clock.bounds(wanted[0])[0]
             traces, problems = read(self.config, first, end)
-            error = '; '.join(problems)[:500] or None
-            self.store.save_traces(name, wanted, first, end, traces, error)
-            if error:
-                job.notes.append(f'{name}: {error}')
+            if name == 'chats':
+                problems = self._save_chats(wanted, traces, problems)
+            else:
+                self.store.save_traces(name, wanted, first, end, traces, _error(problems))
+            if problems:
+                job.notes.append(f'{name}: {_error(problems)}')
         job.doing = 'Reading Kimai'
         try:
             self.sender.refresh(start, self.clock.bounds(job.days[-1])[0])
@@ -93,19 +102,26 @@ class Jobs:
             self.store.fetch_failed('kimai', job.days, str(error))
             raise
 
-    def _unread(self, past: list[str]) -> list[str]:
-        """Without the oldest days whose chats were read well while the log still covered
-        them: reading them again could only take automatic texts for the person's."""
-        fetched = self.store.fetches(past).get('chats', {}) if past else {}
-        left = list(past)
-        while left:
-            end = self.clock.bounds(left[0])[1]
-            seen = fetched.get(left[0]) or {'at': None, 'error': None}
-            if seen['error'] or not end <= (seen['at'] or 0) < end + KEPT_AFTER or (
-                    time.time() < end + KEPT_AFTER):
-                break
-            left.pop(0)
-        return left
+    def _best_kept(self, day: str) -> bool:
+        """Were the day's chats read well at a time when more of them was left than now?"""
+        end = self.clock.bounds(day)[1]
+        seen = self.store.fetches([day]).get('chats', {}).get(day)
+        return bool(seen and seen['at'] and not seen['error'] and any(
+            end <= seen['at'] < end + limit <= time.time() for limit in (LOGGED, KEPT)))
+
+    def _save_chats(self, days: list[str], traces: list[Trace],
+                    problems: list[str]) -> list[str]:
+        """Save day by day, as some between may be kept as they are. Days too old get what is
+        left, but as an error: a fill would take the missing messages for quiet time."""
+        old = []
+        for day in days:
+            start, end = self.clock.bounds(day)
+            gone = [GONE] if time.time() >= end + KEPT else []
+            old += [day] if gone else []
+            self.store.save_traces('chats', [day], start, end,
+                                   [t for t in traces if start <= t.start < end],
+                                   _error(problems + gone))
+        return problems + ([f'{GONE} ({old[0]} to {old[-1]})'] if old else [])
 
     def fill(self, job: Job, replace: bool) -> None:
         today = self.clock.day(time.time())

@@ -152,6 +152,15 @@ Feature: Reading the traces of a day
       Then its old traces are replaced
       And chats of days over three weeks old, once read well, are now kept
 
+    # Old: timemodules/claude.py: Parser.get_messages
+    # Test: tests/test_fill.py::test_days_whose_chats_may_be_deleted_are_not_filled
+    @changed
+    Scenario: Days so old that Claude Code may have deleted their chats
+      Given a day over four weeks old was never read
+      When I fill it
+      Then its missing messages were taken for quiet time
+      # Now: what is left is shown, but the day is not filled and the page says why
+
     # Old: main.py: Parser.parse
     # Test: tests/test_fill.py::test_a6_a17_unreadable_chats_stop_the_fill_and_keep_old_traces
     @changed
