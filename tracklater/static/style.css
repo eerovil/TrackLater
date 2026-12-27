@@ -188,29 +188,6 @@ input[type=checkbox] { width: 20px; min-height: 20px; }
   font-size: 13px;
 }
 
-#raw {
-  position: fixed; z-index: 45; top: 0; right: 0; bottom: 0; width: min(680px, 100%);
-  background: var(--card); border-left: 1px solid var(--line); overflow: auto;
-  box-shadow: -12px 0 40px rgba(0, 0, 0, .2); padding: 0 16px 40px;
-}
-.rawhead {
-  position: sticky; top: 0; background: var(--card); padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-}
-.chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
-.chips button { padding: 4px 10px; min-height: 34px; font-size: 13px; }
-.chips button[aria-pressed=false] { opacity: .5; text-decoration: line-through; }
-#raw h3 { font-size: 13px; margin: 14px 0 2px; color: var(--mut); }
-.trace {
-  display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 8px; padding: 5px 0;
-  border-top: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere;
-}
-.trace p {
-  margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  overflow: hidden; cursor: pointer; white-space: pre-line;
-}
-.trace p.all { -webkit-line-clamp: none; }
-
 dialog {
   border: 1px solid var(--line); border-radius: 14px; background: var(--card);
   color: var(--ink); max-width: 480px; width: calc(100% - 32px); padding: 20px;

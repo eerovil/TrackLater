@@ -4,7 +4,6 @@ import {clock, count, dayName, esc, fullDate, hours, later, minutes, moment, HAL
 import {drawDays, freeSpot, under, unread} from './timeline.js';
 import {dragging, drop, letGo, press, pull} from './drag.js';
 import {drawEditor} from './editor.js';
-import {drawRaw, drawRows, openRaw} from './raw.js';
 import {applyZoom, wholeDay, zoomBy} from './zoom.js';
 import {hide, hover} from './hover.js';
 import {listen, openSending, sendLabel, toSend} from './sending.js';
@@ -28,7 +27,6 @@ function draw() {
     applyZoom();
     drawEditor();
   }
-  drawRaw();
 }
 
 function drawHead() {
@@ -144,7 +142,7 @@ async function readTraces(day) {
     rows = (await call('GET', 'traces?day=' + day)).traces;
     for (const row of rows) Object.assign(row, {s: minutes(row.start), e: minutes(row.end)});
   } catch (error) {
-    rows = {error: `The raw data could not be loaded. ${error.message}`};
+    rows = {error: `The traces could not be loaded. ${error.message}`};
   }
   state.traces[day] = rows;
 }
@@ -180,7 +178,7 @@ async function watch() {
 
 async function go(day) {
   await saving;
-  Object.assign(state, {day, chosen: null, raw: null});
+  Object.assign(state, {day, chosen: null});
   history.replaceState(null, '', day ? '#' + day : location.pathname);
   return readAll();
 }
@@ -266,41 +264,17 @@ const actions = {
   back: () => change(state.chosen, {left_out: false}, 'Added back as a draft'),
   undo: () => remove(state.chosen, false),
   delete: () => remove(state.chosen, true),
-  rawentry: () => {
-    const item = entry(state.chosen);
-    openRaw(item.day, minutes(item.start), minutes(item.end));
-    drawRaw();
-  },
-  rawclose: () => { state.raw = null; drawRaw(); },
-  rawall: () => { state.raw.from = null; drawRaw(); },
-  rawkind: ({kind}) => {
-    state.raw.off[state.raw.off.has(kind) ? 'delete' : 'add'](kind);
-    drawRaw();
-  },
-  rawday: async ({by}) => {
-    const day = later(state.raw.day, +by);
-    Object.assign(state.raw, {day, from: null});
-    drawRaw();
-    if (!Array.isArray(state.traces[day])) await readTraces(day);
-    if (state.raw?.day === day) drawRaw();
-  },
-  whole: (_, element) => element.classList.toggle('all'),
 };
 
 document.addEventListener('click', (event) => {
   const button = event.target.closest('[data-do]');
-  if (button) return actions[button.dataset.do](button.dataset, button);
+  if (button) return actions[button.dataset.do](button.dataset);
   const block = event.target.closest('.block');
   if (block) {
     state.chosen = block.dataset.key;
     return draw();
   }
-  const spot = under(event);
-  if (!spot || spot.lane.matches('.bill')) return undefined;
-  hide();
-  const from = Math.floor(spot.minute / HALF) * HALF;
-  openRaw(spot.day, from, from + HALF);
-  return drawRaw();
+  return hover(event);
 });
 
 document.addEventListener('dblclick', (event) => {
@@ -320,12 +294,6 @@ document.addEventListener('change', (event) => {
   }
 });
 
-document.addEventListener('input', (event) => {
-  if (event.target.id !== 'search') return;
-  state.raw.words = event.target.value;
-  drawRows();
-});
-
 document.addEventListener('keydown', (event) => {
   const block = event.target.closest?.('.block');
   if (block && (event.key === 'Enter' || event.key === ' ')) {
@@ -333,8 +301,7 @@ document.addEventListener('keydown', (event) => {
     block.click();
   }
   if (event.key !== 'Escape' || $('#sending').open) return;
-  if (state.raw) state.raw = null;
-  else state.chosen = null;
+  state.chosen = null;
   draw();
 });
 
@@ -347,7 +314,7 @@ document.addEventListener('pointerdown', (event) => {
 });
 document.addEventListener('pointermove', (event) => {
   pull(event);
-  if (dragging() || state.raw || event.buttons) hide();
+  if (dragging() || event.buttons) hide();
   else hover(event);
 });
 

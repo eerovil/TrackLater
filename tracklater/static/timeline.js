@@ -149,9 +149,9 @@ export function drawDays() {
   box.innerHTML = legend() + [...state.week.days].reverse()
     .map(section).join('')
     + `<p class="mut small">With a mouse: drag an entry to move it, drag its edge to change its
-    length, double-click the Billed row to add one. Click any other row for its raw data.
-    Ctrl or Cmd with the wheel, or a pinch, zooms. On a phone: swipe a day sideways, pinch to
-    zoom, tap an entry to change it.</p>`;
+    length, double-click the Billed row to add one. Hover over a row to see what is
+    there. Ctrl or Cmd with the wheel, or a pinch, zooms. On a phone: swipe a day sideways, pinch to
+    zoom, tap a row to see what is there, tap an entry to change it.</p>`;
   if (focused) box.querySelector(`[data-key="${focused}"]`)?.focus({preventScroll: true});
 }
 

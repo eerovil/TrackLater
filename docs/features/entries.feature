@@ -70,16 +70,8 @@ Feature: Changing entries by hand
     @page
     Scenario: Hovering shows what is there
       Given a week is open
-      When I hover over a time on a row
+      When I hover over a time on a row, or tap it on a phone
       Then I see the entry at that time and the traces within 7 minutes of it
-
-    # Old: none
-    # Test: tests/test_page.py::test_p3_clicking_a_row_opens_the_raw_data_of_that_half_hour
-    @page
-    Scenario: Clicking a row opens its raw data
-      Given a day has traces
-      When I click a row other than Billed
-      Then I see the raw data of that half-hour, with search and a filter for each source
 
     # Old: none
     # Test: tests/test_page.py::test_p8_what_the_checks_left_out_can_be_added_back

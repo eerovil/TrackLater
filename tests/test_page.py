@@ -119,7 +119,9 @@ def test_p1_a_week_is_shown_with_its_newest_day_first(world, page):
     colours = [page.lane(name).locator('i').first.evaluate(
         'mark => getComputedStyle(mark).backgroundColor') for name in ('chats', 'mac', 'git')]
     assert colours[0] == colours[1] != colours[2]
-    assert page.tab.get_by_role('button', name=re.compile('raw', re.I)).count() == 0
+    page.tab.mouse.click(*page.spot('chats', '09:10'))    # there is nothing more to open
+    assert page.tab.locator('aside:visible, dialog:visible').count() == 0
+    assert page.tab.get_by_text(re.compile('raw data', re.I)).count() == 0
 
 
 def test_p2_hovering_shows_what_is_there(world, page):
@@ -136,35 +138,6 @@ def test_p2_hovering_shows_what_is_there(world, page):
     expect(tip).not_to_contain_text('09:20')
     page.tab.mouse.move(*page.spot('chats', '13:00'))
     expect(tip).to_be_hidden()
-
-
-def test_p3_clicking_a_row_opens_the_raw_data_of_that_half_hour(world, page):
-    traces(world)
-    world.message(FRIDAY, '09:30')
-    world.run('fetch')
-    page.open()
-    page.tab.mouse.click(*page.spot('chats', '09:10'))
-    rows = page.tab.locator('#raw .trace')
-    expect(rows).to_have_count(5)
-    page.tab.locator('#raw').get_by_role('button', name='Messages').click()
-    expect(rows).to_have_count(3)
-    page.tab.get_by_label('Search the raw data').fill('MENU.PY')
-    expect(rows).to_have_count(1)
-    page.tab.get_by_label('Search the raw data').fill('')
-    page.tab.locator('#raw').get_by_role('button', name='Messages').click()
-    page.press('09:00–09:30 only ×')
-    expect(rows).to_have_count(6)
-    page.tab.keyboard.press('Escape')
-    expect(page.tab.locator('#raw')).to_be_hidden()
-
-
-def test_p4_an_entry_links_to_its_own_raw_data(world, page):
-    traces(world)
-    world.draft('09:00', '10:00')
-    page.open().block('Cart').click()
-    page.press('See all 5 rows of raw data')
-    expect(page.tab.locator('#raw .trace')).to_have_count(5)
-    expect(page.tab.locator('#raw')).to_contain_text('09:00–10:00 only')
 
 
 def test_p5_an_entry_is_dragged_and_resized_on_half_hours(world, page):
@@ -413,9 +386,6 @@ def test_p18_ctrl_and_the_wheel_zoom_around_the_pointer(world, page):
     assert all_alike(page)
     expect(page.day().locator('.axis')).to_contain_text('09:15')
     assert page.block('A title').locator('b').evaluate('b => b.scrollWidth <= b.clientWidth')
-    page.tab.mouse.click(x, y)
-    expect(page.tab.locator('#raw')).to_contain_text('09:00–09:30 only')
-    page.tab.keyboard.press('Escape')
     # A plain wheel moves the page, not the zoom.
     zoomed, top = across(page), page.tab.evaluate('scrollY')
     page.tab.mouse.move(x, y)
@@ -495,7 +465,15 @@ def test_p19_two_fingers_zoom_on_a_phone(browser, world):
         there = across(page)
         fingers(((220, y), (221, y - 150)))
         assert page.tab.evaluate('scrollY') > top + 80 and across(page) == there
+        # A tap shows what hovering does, at the right time.
+        page.lane('chats').evaluate("""lane => {     // 9:20 in the middle of the screen
+            lane.closest('.scroll').scrollLeft = lane.clientWidth * 200 / 840 - 130;}""")
+        page.wait(lambda: all_alike(page))
+        box = page.lane('chats').bounding_box()
+        page.tab.touchscreen.tap(box['x'] + box['width'] * 200 / 840, box['y'] + 15)
+        expect(page.tab.locator('#tip')).to_contain_text('09:20 shop: hello')
         page.tab.evaluate('scrollTo(0, 0)')
+        expect(page.tab.locator('#tip')).to_be_hidden()
         page.tab.get_by_role('button', name='Whole day').tap()
         assert across(page) == [360, 1200]
         assert page.day().locator('.scroll').evaluate(
@@ -517,8 +495,7 @@ def test_p16_text_is_never_run_as_html(world, page):
     world.run('fetch')
     world.draft('09:00', '10:00', title=bad)
     page.open().block('bold').click()
-    page.press('See all 1 rows of raw data')
-    expect(page.tab.locator('#raw')).to_contain_text(bad)
+    expect(page.tab.locator('#why')).to_contain_text(bad)
     page.tab.keyboard.press('Escape')
     page.press('Send 1 h to Kimai')
     page.tab.mouse.move(*page.spot('mac', '09:02'))

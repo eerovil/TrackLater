@@ -14,13 +14,13 @@ export const during = (item) => {
 
 function why(item) {
   const rows = during(item);
-  if (!rows) return 'The raw data is not loaded.';
+  if (!rows) return 'The traces are not loaded.';
   if (!rows.length) return 'No traces in these hours.';
   const best = [...rows.filter((row) => row.source === 'chats'),
     ...rows.filter((row) => row.source === 'git')].slice(0, 8).sort((a, b) => a.from - b.from);
   return best.map((row) => `<div class="one"><span class="num" style="color:var(--${row.source})">${
     row.start}</span> ${esc(firstLine(row.text))}</div>`).join('')
-    + `<button class="link" data-do="rawentry">See all ${rows.length} rows of raw data</button>`;
+    + (rows.length > best.length ? `<div class="mut">and ${rows.length - best.length} more</div>` : '');
 }
 
 function projects(item) {

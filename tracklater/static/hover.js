@@ -1,4 +1,5 @@
 // The marks are too thin to hit one by one, so hovering shows what is near the pointer's time.
+// On a phone a tap does the same.
 import {SOURCES, dayOf, entries, state} from './state.js';
 import {clock, esc, firstLine, minutes} from './text.js';
 import {under} from './timeline.js';
@@ -9,7 +10,7 @@ const tip = document.querySelector('#tip');
 export const hide = () => { tip.hidden = true; };
 
 export function hover(event) {
-  const spot = event.pointerType !== 'touch' && under(event);
+  const spot = (event.pointerType !== 'touch' || event.type === 'click') && under(event);
   if (!spot || !state.week) return hide();
   const {day, minute} = spot;
   const here = entries(dayOf(day)).filter((item) =>
@@ -27,7 +28,7 @@ export function hover(event) {
       style="background:var(--${row.source})"></span><span class="num mut">${row.start}</span> ${
       esc(firstLine(row.text))}</div>`).join('')
     + (near.length ? '' : `<span class="mut">${Array.isArray(traces)
-      ? `Nothing around ${clock(minute)}` : 'The raw data is not loaded'}</span>`)
+      ? `Nothing around ${clock(minute)}` : 'The traces are not loaded'}</span>`)
     + (near.length > shown.length
       ? `<div class="mut">and ${near.length - shown.length} more</div>` : '');
   tip.hidden = false;

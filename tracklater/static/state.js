@@ -5,10 +5,9 @@ export const SOURCES = {mac: 'Mac use', git: 'Commits', chats: 'Messages', kimai
 export const state = {
   day: '',          // a day in the open week, or '' for this week
   week: null,       // the server's answer for that week
-  traces: {},       // day -> its raw rows, or {error}
+  traces: {},       // day -> its traces, or {error}
   job: null,        // the running or last fetch or fill
   chosen: null,     // key of the entry in the editor
-  raw: null,        // what the raw data panel shows
   failed: '',       // why the week could not be read
 };
 
