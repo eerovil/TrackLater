@@ -2,8 +2,9 @@
 
 Only the person's own words count, but agents write into the same chats. AgentDeck keeps a
 log of what a person sent from its pages, for 30 days: where it covers a chat, its times are
-used and the transcript gives only the folder and the text. Elsewhere automatic texts are
-recognised by how they begin. The texts stay in the local database; the AI never gets them.
+used and the transcript gives only the folder and the text. Elsewhere, and in side chats, which
+the log leaves out, automatic texts are recognised by how they begin. The texts stay in the
+local database; the AI never gets them.
 """
 import glob
 import json
@@ -56,6 +57,9 @@ CHOICE = re.compile(r'"(.*?)"="(.*?)"')
 ANSWERED = ('Your questions have been answered:', 'The user answered:')
 
 
+# A side chat's own part begins with this; what comes before is a copy of its main chat. Only a
+# text that starts so counts, not one that quotes it.
+SIDE_CHAT = re.compile(rb'(?<!\\)"\(From the deck: you are the side chat of chat ')
 DELIVERY = 3600    # how long a sent message may wait before the agent reads it
 SESSION = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
 
@@ -63,6 +67,12 @@ SESSION = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
 class Message(NamedTuple):
     time: float
     text: str
+
+
+class Transcript(NamedTuple):
+    folder: str | None
+    messages: list[Message]             # the person's own
+    side: int | None = None             # from which message on it is a side chat
 
 
 class DeckLog(NamedTuple):
@@ -162,10 +172,9 @@ def _wanted(line: bytes) -> bool:
     return b'"role":"user"' in line
 
 
-def read_file(path: str) -> tuple[str | None, list[Message]]:
-    """A transcript's folder and the person's messages in it."""
-    folder = None
-    messages = []
+def read_file(path: str) -> Transcript:
+    folder = side = None
+    messages: list[Message] = []
     with open(path, 'rb') as f:
         for line in f:
             if not _wanted(line):
@@ -176,11 +185,13 @@ def read_file(path: str) -> tuple[str | None, list[Message]]:
                 continue   # a line still being written
             if not isinstance(data, dict):
                 continue
+            if side is None and SIDE_CHAT.search(line):
+                side = len(messages)
             payload = data.get('payload')
             if isinstance(payload, dict):   # Codex
                 if data.get('type') == 'session_meta':
                     if isinstance(payload.get('source'), dict):
-                        return None, []     # a helper's chat, started by an agent
+                        return Transcript(None, [])     # a helper's chat, started by an agent
                     folder = folder or payload.get('cwd')
                     continue
                 text = _typed(payload.get('content')) if (
@@ -192,10 +203,10 @@ def read_file(path: str) -> tuple[str | None, list[Message]]:
             if text and data.get('timestamp'):
                 when = datetime.fromisoformat(data['timestamp']).timestamp()
                 messages.append(Message(when, text))
-    return folder, messages
+    return Transcript(folder, messages, side)
 
 
-def _try_file(path: str) -> tuple[str | None, list[Message]] | str:
+def _try_file(path: str) -> Transcript | str:
     """What ``read_file`` gives, or the name of the error."""
     try:
         return read_file(path)
@@ -203,7 +214,7 @@ def _try_file(path: str) -> tuple[str | None, list[Message]] | str:
         return type(error).__name__
 
 
-def _read_all(paths: list[str]) -> Iterable[tuple[str | None, list[Message]] | str]:
+def _read_all(paths: list[str]) -> Iterable[Transcript | str]:
     """Every file, in order. Weeks of transcripts are gigabytes, so half the cores share
     them. "spawn", as copying a process that runs threads can hang it."""
     if len(paths) < MANY_FILES:
@@ -255,14 +266,15 @@ def read(config: Config, start: int, end: int) -> tuple[list[Trace], list[str]]:
         if isinstance(found, str):
             problems.append(f'A chat could not be read ({found})')
             continue
-        folder, messages = found
-        folder = real(folder) if folder else ''
+        folder = real(found.folder) if found.folder else ''
         ids = SESSION.findall(os.path.basename(path))
         chat = deck.chats.get(ids[-1]) if ids else None
         if chat and folder:
             folders[chat] = folder
-        for message in messages:
-            if chat and message.time >= deck.since and not message.text.startswith(ANSWER):
+        for index, message in enumerate(found.messages):
+            own_side = found.side is not None and index >= found.side
+            if (chat and not own_side and message.time >= deck.since
+                    and not message.text.startswith(ANSWER)):
                 sent[chat].add(message)
             else:
                 # A branched or resumed chat repeats the earlier messages in a new file.

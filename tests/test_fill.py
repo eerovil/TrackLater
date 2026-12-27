@@ -109,6 +109,28 @@ def test_a16_a_refill_replaces_only_untouched_drafts(busy):
         ('14:00', '15:00', 'By hand'), ('15:00', '16:00', 'Second')]
 
 
+def test_a16_a_refill_stays_off_time_the_person_left_out(busy):
+    busy.every_ten_minutes(FRIDAY, '08:00', '12:00')
+    busy.answers[FRIDAY] = [('08:00', '10:00', PROJECT, 'Cart'),
+                            ('10:00', '11:00', PROJECT, 'Lunch')]
+    busy.run('fill')
+    lunch = busy.day()['drafts'][1]
+    busy.post(f"drafts/{lunch['id']}", 200, rev=1, left_out=True)
+    busy.answers[FRIDAY] = [('08:00', '12:00', PROJECT, 'Second')]
+    busy.run('fill', replace=True)
+    assert spans(busy.day()) == [('08:00', '10:00'), ('11:00', '12:00')]
+    assert spans(busy.day(), 'left_out') == [('10:00', '11:00')]
+
+
+def test_a_refill_with_only_taken_hours_changes_nothing(busy):
+    busy.run('fill')
+    before = spans(busy.day())
+    busy.draft('14:00', '15:00', title='By hand')
+    busy.answers[FRIDAY] = [('14:00', '15:00', PROJECT, 'Second')]
+    assert 'already taken' in busy.run('fill', replace=True)['notes'][0]
+    assert before and spans(busy.day()) == [*before, ('14:00', '15:00')]
+
+
 def test_filled_days_are_skipped_unless_asked(busy):
     busy.kimai.add(FRIDAY, '14:00', '15:00')
     busy.run('fill')
@@ -141,7 +163,8 @@ def test_one_failed_day_does_not_stop_the_others(busy):
     busy.message(MONDAY, '09:00', '09:10', '09:20', '09:30')
     busy.answers[MONDAY] = ai.AiError('Codex took too long')
     job = busy.run('fill', MONDAY, FRIDAY)
-    assert job['notes'] == [f'{MONDAY}: Codex took too long'] and job['done'] == 5
+    assert job['notes'][0] == f'{MONDAY}: Codex took too long' and job['done'] == 5
+    assert len(job['notes']) == 4 and all('nothing was drafted' in n for n in job['notes'][1:])
     assert spans(busy.day()) == [('08:00', '10:00')]
 
 
@@ -234,6 +257,24 @@ def test_well_read_old_chats_are_not_read_again(busy, monkeypatch):
     busy.message(SATURDAY, '09:00')
     busy.jobs.fetch(jobs.Job('fetch', [SATURDAY]))
     assert len(busy.traces(SATURDAY)) == 1
+
+
+def test_days_whose_chats_may_be_deleted_are_not_filled(busy, monkeypatch):
+    now = 'tracklater.jobs.time.time'
+    monkeypatch.setattr(now, lambda: float(at('2026-04-04', '23:59')))
+    busy.jobs.fetch(jobs.Job('fetch', [FRIDAY]))
+    assert busy.week()['fetches']['chats'][FRIDAY]['error'] is None
+    kept = busy.traces()
+    busy.found['chats'] = []
+    busy.message(MONDAY, '09:00')
+    monkeypatch.setattr(now, lambda: float(at('2026-04-15', '12:00')))
+    job = jobs.Job('fill', [MONDAY, FRIDAY])
+    busy.jobs.fill(job, False)
+    assert jobs.GONE in busy.week()['fetches']['chats'][MONDAY]['error']
+    assert len(busy.traces(MONDAY)) == 1 and busy.day(MONDAY)['drafts'] == []
+    assert f'({MONDAY} to {MONDAY})' in job.notes[0]
+    assert job.notes[1].startswith(f'{MONDAY}: not filled') and len(job.notes) == 2
+    assert kept and busy.traces() == kept and spans(busy.day()) == [('08:00', '10:00')]
 
 
 def test_an_entry_that_ends_before_it_starts_is_a_bad_answer(busy):

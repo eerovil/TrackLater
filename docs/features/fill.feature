@@ -74,7 +74,7 @@ Feature: Filling days with the AI
       Given the day already has hours
       When I press Fill day
       Then its hours were deleted from Kimai and written anew
-      # Now: only untouched drafts are replaced, and hours in Kimai stay
+      # Now: only untouched drafts are replaced. Hours in Kimai stay, and time I left out stays out
 
     # Old: ai_local_codex.py: stream_populate_local_entries_ai
     # Test: tests/test_fill.py::test_filled_days_are_skipped_unless_asked

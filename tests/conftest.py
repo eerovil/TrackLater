@@ -131,6 +131,9 @@ class World:
                 [t for t in self.found[name] if start <= t.start < end],
                 self.problems.get(name, [])) for name in self.found})
         monkeypatch.setattr(ai, 'ask', self._ask)
+        # The tests' week is just over: chats of days long past are not read as they are.
+        clock, late = time.time, time.time() - at(SATURDAY, '24:00')
+        monkeypatch.setattr(time, 'time', lambda: clock() - late)
         self.config = config.parse(SETTINGS, trial=trial)
         self.start()
 

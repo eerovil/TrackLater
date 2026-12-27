@@ -40,6 +40,13 @@ Feature: Reading the traces of a day
       When both are read
       Then each message is there once
 
+    # Old: timemodules/claude.py: Parser.get_messages
+    # Test: tests/test_sources.py::test_messages_typed_in_a_side_chat_count
+    Scenario: A message typed in a side chat counts
+      Given a side chat begins with a copy of its main chat
+      When I typed a message in the side chat
+      Then the message is shown
+
     # Old: timemodules/claude.py: INCLUDE_UNGROUPED
     # Test: tests/test_sources.py::test_folders_that_are_not_work_are_left_out
     @changed
@@ -144,6 +151,15 @@ Feature: Reading the traces of a day
       When I fetch it again
       Then its old traces are replaced
       And chats of days over three weeks old, once read well, are now kept
+
+    # Old: timemodules/claude.py: Parser.get_messages
+    # Test: tests/test_fill.py::test_days_whose_chats_may_be_deleted_are_not_filled
+    @changed
+    Scenario: Days so old that Claude Code may have deleted their chats
+      Given a day over four weeks old was never read
+      When I fill it
+      Then its missing messages were taken for quiet time
+      # Now: what is left is shown, but the day is not filled and the page says why
 
     # Old: main.py: Parser.parse
     # Test: tests/test_fill.py::test_a6_a17_unreadable_chats_stop_the_fill_and_keep_old_traces
