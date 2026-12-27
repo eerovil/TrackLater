@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS drafts (
     project TEXT, title TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '',
     options TEXT NOT NULL DEFAULT '{}',
     kimai_id INTEGER UNIQUE, base TEXT,
-    rev INTEGER NOT NULL DEFAULT 1, sent_at INTEGER,
+    rev INTEGER NOT NULL DEFAULT 1, sent_at INTEGER, own INTEGER NOT NULL DEFAULT 0,
     CHECK (end > start), CHECK ((op = 'create') = (kimai_id IS NULL)));
 CREATE INDEX IF NOT EXISTS drafts_start ON drafts (start);
 '''
@@ -76,6 +76,7 @@ class Draft:
     id: int = 0
     rev: int = 1
     sent_at: int | None = None
+    own: bool = False            # made or changed by the person: a refill leaves it alone
 
 
 class Conflict(Exception):
@@ -84,6 +85,7 @@ class Conflict(Exception):
 
 def _draft(row: sqlite3.Row) -> Draft:
     data = dict(row)
+    data['own'] = bool(data['own'])
     data['options'] = json.loads(data['options'])
     data['base'] = Billed(**json.loads(data['base'])) if data['base'] else None
     return Draft(**data)
@@ -135,8 +137,9 @@ class Store:
         with self._open() as db:
             rows = db.execute(
                 'SELECT source, id, start, end, grp, text, seconds FROM traces '
-                'WHERE start<? AND end>=? AND start>=? AND (? IS NULL OR source=?) '
-                'ORDER BY start, id', (end, start, start - 86400, source, source)).fetchall()
+                'WHERE start<? AND (end>? OR start>=?) AND start>=? AND (? IS NULL OR source=?) '
+                'ORDER BY start, id',
+                (end, start, start, start - 86400, source, source)).fetchall()
         return [Trace(*row) for row in rows]
 
     def fetches(self, days: list[str]) -> dict[str, dict[str, dict[str, Any]]]:
@@ -208,25 +211,26 @@ class Store:
         try:
             cursor = db.execute(
                 'INSERT INTO drafts (op, state, start, end, project, title, reason, options, '
-                'kimai_id, base) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                'kimai_id, base, own) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                 (d.op, d.state, d.start, d.end, d.project, d.title, d.reason,
                  json.dumps(d.options), d.kimai_id,
-                 json.dumps(vars(d.base)) if d.base else None))
+                 json.dumps(vars(d.base)) if d.base else None, d.own))
         except sqlite3.IntegrityError as error:
             raise Conflict('This entry already has a change waiting.') from error
         return int(cursor.lastrowid or 0)
 
     def edit_draft(self, draft: Draft) -> Draft:
-        """Save ``draft`` over the row it was read from; refused if that row has moved on."""
+        """Save the person's change over the row it was read from; refused if that row has
+        moved on."""
         with self._open() as db:
             changed = db.execute(
                 "UPDATE drafts SET op=?, state=?, start=?, end=?, project=?, title=?, reason=?, "
-                "rev=rev+1 WHERE id=? AND rev=? AND state!='sending'",
+                "own=1, rev=rev+1 WHERE id=? AND rev=? AND state!='sending'",
                 (draft.op, draft.state, draft.start, draft.end, draft.project, draft.title,
                  draft.reason, draft.id, draft.rev)).rowcount
         if not changed:
             raise Conflict('The entry was changed or sent meanwhile.')
-        return replace(draft, rev=draft.rev + 1)
+        return replace(draft, rev=draft.rev + 1, own=True)
 
     def drop_draft(self, draft_id: int, rev: int) -> None:
         with self._open() as db:
@@ -235,10 +239,10 @@ class Store:
                 raise Conflict('The entry was changed or sent meanwhile.')
 
     def replace_fill(self, start: int, end: int, drafts: list[Draft]) -> None:
-        """A day's fresh fill in place of its earlier new entries. Changes to entries in
-        Kimai, and anything being sent, stay."""
+        """A day's fresh fill in place of its earlier one. What the person made or changed
+        stays, and so does anything being sent."""
         with self._open() as db:
-            db.execute("DELETE FROM drafts WHERE op='create' AND state!='sending' "
+            db.execute("DELETE FROM drafts WHERE own=0 AND op='create' AND state!='sending' "
                        "AND start>=? AND start<?", (start, end))
             for draft in drafts:
                 self._insert(db, draft)
@@ -254,9 +258,9 @@ class Store:
                 (int(time.time()), draft_id, rev)).rowcount)
 
     def release(self, draft_id: int, reason: str = '') -> None:
-        """Kimai did not take it: a draft again."""
+        """Kimai did not take it: a draft again, and one the person has chosen to send."""
         with self._open() as db:
-            db.execute("UPDATE drafts SET state='draft', sent_at=NULL, reason=?, rev=rev+1 "
+            db.execute("UPDATE drafts SET state='draft', sent_at=NULL, reason=?, own=1, rev=rev+1 "
                        "WHERE id=? AND state='sending'", (reason, draft_id))
 
     def sent(self, draft_id: int, entry_id: int, row: Billed | None) -> None:

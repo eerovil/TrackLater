@@ -48,6 +48,7 @@ class Config:
     codex_timeout: int = 420
     guidebook: str = '~/.config/tracklater-guidebook.md'
     limits: Limits = Limits()
+    hosts: tuple[str, ...] = ()                     # more names the page may be opened by
     trial: bool = False                             # true: nothing is ever written to Kimai
 
     def project(self, project_id: str | None) -> Project | None:
@@ -68,9 +69,10 @@ def _tuple(value: Any) -> tuple[str, ...]:
 
 
 def parse(raw: dict, trial: bool = False) -> Config:
-    kimai, git, mac, chats, codex, limits = (
+    kimai, git, mac, chats, codex, limits, web = (
         raw.get(name) or {} for name in
-        ('KIMAI', 'GIT', 'ACTIVITYWATCH', 'CLAUDE', 'CODEX', 'LIMITS'))
+        ('KIMAI', 'GIT', 'ACTIVITYWATCH', 'CLAUDE', 'CODEX', 'LIMITS',
+         'WEB'))
     kimai_all, git_all, mac_all, chats_all, codex_all = (
         block.get('global') or {} for block in (kimai, git, mac, chats, codex))
     projects = tuple(
@@ -116,6 +118,7 @@ def parse(raw: dict, trial: bool = False) -> Config:
             month={name: (float(pair['TARGET']), float(pair['MAX']))
                    for name, pair in (limits.get('MONTH') or {}).items()},
         ),
+        hosts=_tuple(web.get('HOSTS') or ()),
         trial=trial,
     )
 

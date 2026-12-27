@@ -11,15 +11,18 @@ import os
 import re
 import sqlite3
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
 from hashlib import sha256
+from multiprocessing import get_context
 from typing import Any, NamedTuple
 
 from ..config import Config, real
 from ..store import Trace
 
 TEXT_CHARS = 1000
+MANY_FILES = 200    # from here on it pays to start helper processes
 # What AgentDeck, Claude Code and Codex write into a chat on their own.
 AUTOMATIC = (
     'Context:', 'AgentDeck', 'Your queued job', 'You are AgentDeck', 'Routine notice:',
@@ -192,6 +195,23 @@ def read_file(path: str) -> tuple[str | None, list[Message]]:
     return folder, messages
 
 
+def _try_file(path: str) -> tuple[str | None, list[Message]] | str:
+    """What ``read_file`` gives, or the name of the error."""
+    try:
+        return read_file(path)
+    except (OSError, ValueError) as error:
+        return type(error).__name__
+
+
+def _read_all(paths: list[str]) -> Iterable[tuple[str | None, list[Message]] | str]:
+    """Every file, in order. Weeks of transcripts are gigabytes, so half the cores share
+    them. "spawn", as copying a process that runs threads can hang it."""
+    if len(paths) < MANY_FILES:
+        return map(_try_file, paths)
+    with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) // 2), get_context('spawn')) as pool:
+        return list(pool.map(_try_file, paths, chunksize=20))
+
+
 def _files(config: Config, since: int) -> Iterator[str]:
     patterns = [os.path.join(d, '*', '*.jsonl') for d in config.claude_dirs]
     patterns += [os.path.join(d, '*', '*', '*', '*.jsonl') for d in config.codex_dirs]
@@ -230,14 +250,12 @@ def read(config: Config, start: int, end: int) -> tuple[list[Trace], list[str]]:
         problems.append(f"AgentDeck's log could not be read ({type(error).__name__})")
     folders: dict[str, str] = {}
     sent: dict[str, set[Message]] = defaultdict(set)
-    files = 0
-    for path in _files(config, start):
-        files += 1
-        try:
-            folder, messages = read_file(path)
-        except (OSError, ValueError) as error:
-            problems.append(f'A chat could not be read ({type(error).__name__})')
+    paths = list(_files(config, start))
+    for path, found in zip(paths, _read_all(paths)):
+        if isinstance(found, str):
+            problems.append(f'A chat could not be read ({found})')
             continue
+        folder, messages = found
         folder = real(folder) if folder else ''
         ids = SESSION.findall(os.path.basename(path))
         chat = deck.chats.get(ids[-1]) if ids else None
@@ -249,7 +267,7 @@ def read(config: Config, start: int, end: int) -> tuple[list[Trace], list[str]]:
             else:
                 # A branched or resumed chat repeats the earlier messages in a new file.
                 seen.setdefault(message, folder)
-    if not files:
+    if not paths:
         problems.append('No chat transcripts were found')
     for chat, times in deck.sends.items():
         for message in _dated(times, list(sent[chat])):

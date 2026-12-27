@@ -59,9 +59,9 @@ class Day:
     def split(self, draft: Draft) -> list[Draft]:
         """The draft cut into what stays and what is left out, with the reason."""
         pieces: list[Draft] = []
-        for start in range(draft.start, draft.end, HALF_HOUR):
-            end = min(start + HALF_HOUR, draft.end)
-            reason = self.why_not(start)
+        for half in range(draft.start - draft.start % HALF_HOUR, draft.end, HALF_HOUR):
+            start, end = max(half, draft.start), min(half + HALF_HOUR, draft.end)
+            reason = self.why_not(half)
             if pieces and pieces[-1].reason == reason:
                 pieces[-1] = replace(pieces[-1], end=end)
             else:
@@ -132,6 +132,16 @@ def day_warnings(config: Config, rows: list[Billed]) -> list[str]:
     if any(a.end > b.start for a, b in zip(ordered, ordered[1:])):
         warnings.append('Entries overlap')
     return warnings
+
+
+def over_limit(config: Config, before: dict[str, float],
+               after: dict[str, float]) -> dict[str, str]:
+    """Customers whose month may not grow like this, and why. Lowering it is always fine."""
+    return {customer: f'{customer}: {after[customer]:g} h this month would pass the limit '
+                      f'of {limit:g} h.'
+            for customer, (_, limit) in config.limits.month.items()
+            if round(after.get(customer, 0), 4) > limit
+            and round(after[customer] - before.get(customer, 0), 4) > 0}
 
 
 def month_warnings(config: Config, totals: dict[str, float]) -> list[str]:

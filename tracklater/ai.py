@@ -152,9 +152,10 @@ def entries(config: Config, clock: Clock, day: str, answer: str) -> list[Draft]:
         for item in json.loads(answer)['entries']:
             if item['project'] not in known:
                 raise ValueError(f'unknown project {item["project"]!r}')
-            start, end = clock.at(day, item['start']), clock.at(day, item['end'])
+            until = '24:00' if item['end'] == '00:00' else item['end']
+            start, end = clock.at(day, item['start']), clock.at(day, until)
             if end <= start:
-                end = clock.at(day, '24:00')
+                raise ValueError(f'{item["start"]}-{item["end"]} ends before it starts')
             start -= start % HALF_HOUR
             end += -end % HALF_HOUR
             title = item['title'].strip()[:255] or 'Work'

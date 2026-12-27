@@ -48,12 +48,14 @@ class Kimai:
             raise Unclear
         return reply
 
-    @staticmethod
-    def _json(reply: requests.Response) -> Any:
+    def _json(self, reply: requests.Response) -> Any:
         if not reply.ok:
-            detail = re.sub(r'\s+', ' ', reply.text)[:200]
+            detail = re.sub(r'\s+', ' ', reply.text)[:200].replace(self.config.kimai_key, '…')
             raise KimaiError(f'Kimai refused ({reply.status_code}): {detail}')
-        return reply.json()
+        try:
+            return reply.json()
+        except ValueError as error:   # a sign-in page, for one
+            raise KimaiError('Kimai gave an answer that is not data') from error
 
     def _all(self, path: str, **params: Any) -> list[dict]:
         rows: list[dict] = []
