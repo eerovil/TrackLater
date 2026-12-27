@@ -1,5 +1,5 @@
-// The panel for one entry. It is built once per entry and state, and then only its values are
-// refreshed, so that a saved change does not close a list or move the cursor.
+// The panel for one entry. It is built once per entry, and then only what changed is refreshed,
+// so that a saved change does not close a list, move the cursor or lose what is half typed.
 import {allEntries, entry, state} from './state.js';
 import {dayName, esc, firstLine, hours} from './text.js';
 
@@ -63,14 +63,13 @@ function build(item) {
     </div></div>`;
   panel.innerHTML = `<div class="line"><strong id="what"></strong><span class="grow"></span>
     <button class="link" data-do="close">Close</button></div><div id="status"></div>
-    <fieldset style="border:0;padding:0;margin:0" ${
-  item.state === 'sending' || item.op === 'delete' ? 'disabled' : ''}>
+    <fieldset style="border:0;padding:0;margin:0">
     <label for="entrytitle">Title</label><input id="entrytitle" list="titles" autocomplete="off">
     <datalist id="titles"></datalist>
     <label for="project">Project</label><select id="project">${projects(item)}</select>
     <div class="two">${time('start', 'Starts')}${time('end', 'Ends')}</div></fieldset>
     <div class="why"><strong>Behind this entry</strong><div id="why"></div></div>
-    <div id="buttons">${buttons(item)}</div>`;
+    <div id="buttons"></div>`;
 }
 
 export function drawEditor() {
@@ -81,9 +80,10 @@ export function drawEditor() {
     built = '';
     return;
   }
-  const shape = [item.key, item.state, item.op].join();
-  if (shape !== built) build(item);
-  built = shape;
+  if (item.key !== built) build(item);
+  built = item.key;
+  panel.querySelector('fieldset').disabled = item.state === 'sending' || item.op === 'delete';
+  panel.querySelector('#buttons').innerHTML = buttons(item);
   const set = (id, value) => {
     const field = panel.querySelector('#' + id);
     if (field !== document.activeElement) field.value = value;

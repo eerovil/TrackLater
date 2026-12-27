@@ -1,7 +1,7 @@
 :root {
   --bg: #f5f5f2; --card: #fff; --ink: #1d2126; --mut: #636a73; --line: #e1e2de; --soft: #eeeeea;
   --acc: #1f5f8b; --accink: #fff; --warn: #8a5200; --warnbg: #fff1d6; --bad: #a3271f;
-  --badbg: #fde8e5; --ok: #25693f; --mac: #7f8b99; --git: #c2542d; --chats: #7a5bb5;
+  --badbg: #fde8e5; --mac: #7f8b99; --git: #c2542d; --chats: #7a5bb5;
   /* One per group. White text is readable on each, in both modes. */
   --c0: #1f6fa8; --c1: #2f8054; --c2: #a8552a; --c3: #7a4fa3; --c4: #b0305c; --c5: #6b6b14;
   --c6: #0f767c; --c7: #3f4bb0; --c8: #6b4a2f; --c9: #a03d94;
@@ -11,7 +11,7 @@
   :root {
     --bg: #15181b; --card: #1f2327; --ink: #e9ebed; --mut: #9ba3ac; --line: #33393f;
     --soft: #282d32; --acc: #6fb1de; --accink: #0e1a23; --warn: #ffcb7a; --warnbg: #3b2e16;
-    --bad: #ff9a90; --badbg: #40211e; --ok: #83cf9f; --mac: #8995a3; --git: #e5835d;
+    --bad: #ff9a90; --badbg: #40211e; --mac: #8995a3; --git: #e5835d;
     --chats: #a98fe0;
   }
   .lane i { filter: brightness(1.4); }
@@ -210,6 +210,4 @@ dialog .lines { white-space: pre-line; overflow-wrap: anywhere; }
     left: 0; right: 0; top: auto; bottom: 0; width: auto; border-radius: 16px 16px 0 0;
     max-height: 75vh;
   }
-  .trace { grid-template-columns: 76px minmax(0, 1fr); }
-  .trace > :last-child { grid-column: 2; }
 }

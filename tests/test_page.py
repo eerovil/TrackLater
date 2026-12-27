@@ -146,6 +146,7 @@ def test_p5_an_entry_is_dragged_and_resized_on_half_hours(world, page):
     page.drag(page.spot('bill', '09:00'), page.spot('bill', '10:40'))
     page.wait(lambda: page.entries() == [('09:30', '11:30', 'Cart')])
     expect(page.block('Cart')).to_have_attribute('aria-label', re.compile('^09:30 to 11:30'))
+    expect(page.tab.locator('#editor')).to_be_hidden()   # the drag ended on its old place
     box = page.block('Cart').bounding_box()
     y = box['y'] + 10
     page.drag((box['x'] + box['width'] - 3, y), page.spot('bill', '13:05')[:1] + (y,))
@@ -159,8 +160,40 @@ def test_p5_an_entry_is_dragged_and_resized_on_half_hours(world, page):
     target = page.spot('bill', '08:15', THURSDAY)   # may scroll, so it comes first
     page.drag(page.spot('bill', '12:45'), target)
     page.wait(lambda: page.entries(THURSDAY) == [('08:00', '08:30', 'Cart')])
-    expect(page.open().block('Cart', THURSDAY)).to_be_visible()
+    expect(page.block('Cart', THURSDAY)).to_be_visible()
     expect(page.tab.locator('#editor')).to_be_hidden()
+    expect(page.open().block('Cart', THURSDAY)).to_be_visible()
+
+
+def test_p5_a_short_drag_that_ends_on_the_entry_does_not_open_it(world, page):
+    world.draft('08:00', '10:00')
+    page.open()
+    page.drag(page.spot('bill', '08:30'), page.spot('bill', '09:30'))
+    page.wait(lambda: page.entries() == [('09:00', '11:00', 'Cart')])
+    expect(page.block('Cart')).to_have_attribute('aria-label', re.compile('^09:00 to 11:00'))
+    expect(page.tab.locator('#editor')).to_be_hidden()
+    page.block('Cart').click()       # a press still opens it
+    expect(page.tab.locator('#editor')).to_be_visible()
+
+
+def test_p5_a_drag_that_changes_nothing_leaves_nothing_behind(world, page):
+    world.draft('08:00', '10:00')
+    page.open()
+    x, y = page.spot('bill', '09:00')
+    for end in ('pointerup', 'pointercancel'):
+        page.tab.mouse.move(x, y)
+        page.tab.mouse.down()
+        page.tab.mouse.move(x + 100, y, steps=4)
+        expect(page.day().locator('.ghost')).to_have_count(1)
+        if end == 'pointercancel':
+            page.tab.evaluate("document.dispatchEvent(new PointerEvent('pointercancel'))")
+        page.tab.mouse.move(*page.spot('mac', '09:00'), steps=4)
+        page.tab.mouse.up()
+        expect(page.day().locator('.ghost, .lifted')).to_have_count(0)
+    expect(page.tab.locator('#editor')).to_be_hidden()
+    page.block('Cart').click()
+    expect(page.tab.locator('#editor')).to_be_visible()
+    assert page.entries() == [('08:00', '10:00', 'Cart')]
 
 
 def test_p6_changing_an_entry_in_kimai_waits_for_send(world, page):
@@ -200,6 +233,21 @@ def test_p7_a_double_click_makes_an_entry_between_its_neighbours(world, page):
     assert world.prompts == []
 
 
+def test_p7_no_entry_is_made_on_top_of_another(world, page):
+    world.draft('08:00', '10:00')
+    world.draft('09:00', '11:00', title='Over it')
+    page.open()
+    x, y = page.spot('bill', '08:20')
+    page.tab.mouse.dblclick(x, y + 22)     # the second line, free under the first entry
+    expect(page.tab.locator('#toast')).to_contain_text('an entry at that time already')
+    assert len(page.entries()) == 2
+    world.draft('22:30', '23:30', day=THURSDAY, title='Late')     # stretches the week's clock
+    page.open()
+    page.day(THURSDAY).get_by_role('button', name='Add entry').click()
+    page.tab.wait_for_timeout(200)
+    assert len(page.entries()) == 2 and len(page.entries(THURSDAY)) == 1
+
+
 def test_p8_what_the_checks_left_out_can_be_added_back(world, page):
     world.every_ten_minutes(SATURDAY, '08:00', '10:00')
     world.answers[SATURDAY] = [('08:00', '10:00', PROJECT, 'Weekend work')]
@@ -234,6 +282,38 @@ def test_p9_the_editor_saves_and_no_click_is_lost(world, page):
     page.tab.keyboard.press('Tab')
     expect(page.tab.locator('#toast')).to_contain_text('not a time')
     expect(page.tab.get_by_label('Ends', exact=True)).to_have_value('11:30')
+
+
+def test_p9_fields_typed_one_after_another_on_an_entry_in_kimai(world, page):
+    world.kimai.add(FRIDAY, '08:00', '10:00', title='Old')
+    world.run('fetch')
+    page.open().block('Old').click()
+    page.tab.get_by_label('Title').fill('New')
+    page.tab.get_by_label('Starts', exact=True).click(click_count=3)
+    page.tab.keyboard.type('08:30', delay=60)
+    page.tab.keyboard.press('Tab')
+    page.wait(lambda: page.entries() == [('08:30', '10:00', 'New')])
+    expect(page.tab.locator('#editor')).to_contain_text('Change waits for Send')
+    assert page.tab.evaluate('document.activeElement.ariaLabel') == 'Starts later'
+    assert world.kimai.writes == []
+
+
+@pytest.mark.parametrize('button', ['Send 2 h to Kimai', 'Fill empty days'])
+def test_p9_nothing_goes_on_after_a_refused_change(world, page, button):
+    world.draft('08:00', '10:00')
+    page.open().block('Cart').click()
+    page.tab.get_by_label('Ends', exact=True).fill('9')
+    page.press(button)
+    expect(page.tab.locator('#toast')).to_contain_text('Your last change was not saved')
+    expect(page.tab.locator('#sending')).to_be_hidden()
+    assert world.jobs.job is None
+    page.tab.get_by_label('Ends', exact=True).fill('8.')   # refused, and then put right
+    page.tab.keyboard.press('Tab')
+    page.tab.get_by_label('Ends', exact=True).fill('09:00')
+    page.press('Close')
+    expect(page.tab.locator('#send')).to_have_text('Send 1 h to Kimai')
+    page.press('Send 1 h to Kimai')
+    expect(page.tab.locator('#sending')).to_contain_text('1 h')
 
 
 def test_p10_sending_to_kimai(world, page):
@@ -535,6 +615,9 @@ def test_moving_between_weeks(world, page):
     expect(page.tab.locator('#title')).to_have_text('23 Feb – 1 Mar 2026')
     page.tab.reload()
     expect(page.block('Before', '2026-02-27')).to_be_visible()
+    twice = '(button) => { button.click(); button.click(); }'      # faster than a week loads
+    page.tab.get_by_role('button', name='Next week').evaluate(twice)
+    expect(page.tab.locator('#title')).to_have_text('9 Mar – 15 Mar 2026')
     page.press('This week')
     expect(page.tab.locator('.day')).to_have_count(7)
     expect(page.day('2026-02-27')).to_have_count(0)

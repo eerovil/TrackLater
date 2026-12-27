@@ -14,6 +14,9 @@ let asked = 0;            // the newest week asked for: an older answer is dropp
 let pressed = false;      // while a button is down nothing is redrawn, or its click would be lost
 let waiting = false;      // something to draw once it is up
 let saving = Promise.resolve();
+const unsaved = new Map();   // changes that were refused or lost and not made since: what -> why
+let wanted = '';          // the day last asked for, which may not have loaded yet
+let swallow = false;      // the click that ends a drag is not a press on the entry
 
 // Drawing ---------------------------------------------------------------------
 
@@ -177,7 +180,9 @@ async function watch() {
 }
 
 async function go(day) {
+  wanted = day;
   await saving;
+  unsaved.clear();
   Object.assign(state, {day, chosen: null});
   history.replaceState(null, '', day ? '#' + day : location.pathname);
   return readAll();
@@ -186,21 +191,35 @@ async function go(day) {
 // Saving ----------------------------------------------------------------------
 
 // Changes leave one at a time, each made from what the one before it left behind.
-function save(work, done = '') {
+function save(what, work, done = '') {
   saving = saving.then(async () => {
     try {
       const chosen = await work();
       if (chosen !== undefined) state.chosen = chosen;
+      unsaved.delete(what);
       toast(done);
     } catch (error) {
-      toast(error instanceof Refused ? error.message : `${error.message} The change may not be saved.`);
+      const why = error instanceof Refused ? error.message
+        : `${error.message} The change may not be saved.`;
+      unsaved.set(what, why);
+      toast(why);
     }
     await readWeek();
   });
   return saving;
 }
 
-const change = (key, fields, done) => save(async () => {
+// Sending and filling go by what is saved. After a failed change they wait for another press,
+// so that nobody takes what was typed for what is there.
+async function allSaved() {
+  await saving;
+  if (!unsaved.size) return true;
+  toast(`Your last change was not saved: ${[...unsaved.values()].at(-1)} Check the entry first.`);
+  unsaved.clear();
+  return false;
+}
+
+const change = (key, what, fields, done) => save(`${key} ${what}`, async () => {
   const item = entry(key);
   if (!item) return null;
   const data = typeof fields === 'function' ? fields(item) : fields;
@@ -210,11 +229,15 @@ const change = (key, fields, done) => save(async () => {
   return undefined;
 }, done);
 
-const add = (spot) => save(async () => 'd' + (await call('POST', 'drafts', spot)).draft.id);
+const add = (spot) => {
+  if (!spot) return toast('There is an entry at that time already.');
+  return save('add', async () => 'd' + (await call('POST', 'drafts', spot)).draft.id);
+};
 
-const remove = (key, wholly) => save(async () => {
+const remove = (key, wholly) => save(`${key} remove`, async () => {
   const item = entry(key);
   if (!item) return null;
+  for (const what of ['time', 'title', 'project']) unsaved.delete(`${key} ${what}`);
   if (item.state !== 'billed') await call('DELETE', 'drafts/' + item.id, {rev: item.rev});
   if (item.state !== 'billed' && !(wholly && item.kimai_id)) return item.kimai_id ? undefined : null;
   await call('POST', 'kimai/' + (item.kimai_id || item.id), {delete: true});
@@ -222,7 +245,7 @@ const remove = (key, wholly) => save(async () => {
 });
 
 async function start(kind, data) {
-  await saving;   // so that a fill sees what was just typed
+  if (!await allSaved()) return;
   try {
     state.job = (await call('POST', kind, data)).job;
   } catch (error) {
@@ -242,7 +265,7 @@ const step = (item, edge, by) => {
 // What the buttons do -----------------------------------------------------------
 
 const actions = {
-  week: ({by}) => go(later(state.week?.days[0].day || state.day, +by)),
+  week: ({by}) => go(later(wanted || state.week?.days[0].day, +by)),
   today: () => go(''),
   zoom: ({by}) => zoomBy(+by),
   wholeday: wholeDay,
@@ -253,20 +276,21 @@ const actions = {
   fillday: ({day}) => start('fill', {first: day, last: day, replace: true}),
   cancel: () => start('cancel', {}),
   dismiss: () => { localStorage.setItem(DISMISSED, noteKey(state.job)); draw(); },
-  send: () => saving.then(openSending),
+  send: async () => { if (await allSaved()) openSending(); },
   add: ({day}) => {
     const ended = entries(dayOf(day)).filter((item) => item.state !== 'left_out')
       .map((item) => minutes(item.end));
     return add(freeSpot(day, Math.min(23 * 60, Math.max(ended.length ? 0 : 9 * 60, ...ended))));
   },
   close: () => { state.chosen = null; draw(); },
-  step: ({edge, by}) => change(state.chosen, (item) => step(item, edge, +by)),
-  back: () => change(state.chosen, {left_out: false}, 'Added back as a draft'),
+  step: ({edge, by}) => change(state.chosen, 'time', (item) => step(item, edge, +by)),
+  back: () => change(state.chosen, 'left out', {left_out: false}, 'Added back as a draft'),
   undo: () => remove(state.chosen, false),
   delete: () => remove(state.chosen, true),
 };
 
 document.addEventListener('click', (event) => {
+  if (swallow) return undefined;
   const button = event.target.closest('[data-do]');
   if (button) return actions[button.dataset.do](button.dataset);
   const block = event.target.closest('.block');
@@ -286,10 +310,10 @@ document.addEventListener('change', (event) => {
   const {id, value} = event.target, key = state.chosen;
   if (!key) return;
   if (id === 'entrytitle' && !value.trim()) draw();   // an entry keeps its old title
-  else if (id === 'entrytitle') change(key, {title: value});
-  else if (id === 'project' && value) change(key, {project: value});
+  else if (id === 'entrytitle') change(key, 'title', {title: value});
+  else if (id === 'project' && value) change(key, 'project', {project: value});
   else if (id === 'start' || id === 'end') {
-    change(key, (item) => ({day: item.day, start: item.start, end: item.end,
+    change(key, 'time', (item) => ({day: item.day, start: item.start, end: item.end,
       [id]: value.trim().replace('.', ':')}));
   }
 });
@@ -319,11 +343,12 @@ document.addEventListener('pointermove', (event) => {
 });
 
 function release(event) {
+  swallow = dragging();
   const moved = event.type === 'pointerup' ? drop() : letGo();
   // After the click that follows, so that it finds the button it was meant for.
   setTimeout(() => {
-    pressed = false;
-    if (moved) change(moved.key, moved.times);
+    pressed = swallow = false;
+    if (moved) change(moved.key, 'time', moved.times);
     else if (waiting) draw();
   });
 }

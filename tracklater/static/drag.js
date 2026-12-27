@@ -48,6 +48,11 @@ export function pull(event) {
   held.ghost.querySelector('span').textContent = `${clock(start)}–${clock(end)}`;
 }
 
+function putBack(was) {
+  was?.ghost?.remove();
+  was?.block.classList.remove('lifted');
+}
+
 // Lets go. Gives the entry's key and its new times, or null when nothing changed.
 export function drop() {
   const was = held;
@@ -55,7 +60,11 @@ export function drop() {
   if (!was?.moved) return null;
   const now = {day: was.day || was.item.day, start: clock(was.start), end: clock(was.end)};
   const same = ['day', 'start', 'end'].every((name) => now[name] === was.item[name]);
+  if (same) putBack(was);   // else the new times are drawn once they are saved
   return same ? null : {key: was.item.key, times: now};
 }
 
-export const letGo = () => { held = null; };
+export function letGo() {
+  putBack(held);
+  held = null;
+}

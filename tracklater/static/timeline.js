@@ -168,9 +168,10 @@ export function under(event) {
   return {lane, day: lane.dataset.day, minute: Math.max(first, Math.min(last - 1, Math.floor(at)))};
 }
 
-// The free hour, or the free part of it, around a minute of a day.
+// The free hour, or the free part of it, around a minute of a day. Null when it is taken.
 export function freeSpot(day, minute) {
   const items = entries(dayOf(day)).filter((item) => item.state !== 'left_out');
+  if (items.some((i) => minutes(i.start) <= minute && minute < minutes(i.end))) return null;
   const before = items.filter((item) => minutes(item.end) <= minute).map((i) => minutes(i.end));
   const after = items.filter((item) => minutes(item.start) > minute).map((i) => minutes(i.start));
   const start = Math.max(Math.floor(minute / HALF) * HALF, ...before);
