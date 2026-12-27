@@ -40,6 +40,14 @@ its own `trial.db`. Never try anything against the real Kimai without it.
 
 ## The running copy
 
-bazzite still runs version 1 as the user service `tracklater.service` from
-`~/.local/share/tracklater/src` (https://bazzite.taile8d16e.ts.net:5012). Leave it alone until the
-owner names the day to switch.
+bazzite runs version 2 as the user service `tracklater2.service` from its own checkout
+`~/.local/share/tracklater/v2` (https://bazzite.taile8d16e.ts.net:5012, port 5011). It writes to the
+real Kimai when Send is pressed, so never send from it without the owner's word. A merge does not
+reach it by itself. To update it, in that folder:
+
+    git fetch origin && git checkout --detach origin/master
+    uv pip install --python .venv/bin/python --reinstall-package tracklater .
+    systemctl --user restart tracklater2.service
+
+Without `--reinstall-package` the old files stay in use. `tracklater2-read.timer` reads the sources
+daily. Version 1 (`tracklater.service`, `src/`, `database.db`) is stopped and kept as the way back.

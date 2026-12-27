@@ -1,4 +1,4 @@
-2.0.0 (not released)
+2.0.0 (not on PyPI)
 
 - Rewritten from scratch
 - Fill makes drafts. Nothing reaches Kimai before Send, and nothing is sent twice
