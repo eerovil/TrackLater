@@ -166,10 +166,6 @@ class Store:
                             for b in rows])
             self._fetched(db, 'kimai', days, None)
 
-    def put_billed(self, entry_id: int, row: Billed | None) -> None:
-        with self._open() as db:
-            self._put_billed(db, entry_id, row)
-
     @staticmethod
     def _put_billed(db: sqlite3.Connection, entry_id: int, row: Billed | None) -> None:
         db.execute('DELETE FROM billed WHERE id=?', (entry_id,))
