@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>TrackLater</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1 id="title">TrackLater</h1>
+    <button data-do="week" data-by="-7" aria-label="Previous week">‹</button>
+    <button data-do="week" data-by="7" aria-label="Next week">›</button>
+    <button data-do="today">This week</button>
+    <span class="grow"></span>
+    <span id="read" class="small mut"></span>
+    <button data-do="fetch">Read again</button>
+    <button data-do="fill" id="fill">Fill empty days</button>
+    <button data-do="send" id="send" class="main" disabled>Nothing to send</button>
+  </div>
+  <div id="meters"></div>
+</header>
+<main>
+  <div id="notices" aria-live="polite"></div>
+  <div id="days"><p class="mut">Loading…</p></div>
+</main>
+<aside id="editor" aria-label="Entry" hidden></aside>
+<aside id="raw" aria-label="Raw data" hidden></aside>
+<dialog id="sending" aria-label="Send to Kimai"></dialog>
+<div id="tip" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="/static/page.js"></script>
+</body>
+</html>

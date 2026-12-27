@@ -12,7 +12,7 @@ requires-python = ">=3.12"
 dependencies = ["flask>=3.1", "requests>=2.32", "waitress>=3.0"]
 
 [project.optional-dependencies]
-test = ["pytest>=8", "flake8>=7", "mypy>=1.11", "types-requests", "types-waitress"]
+test = ["playwright>=1.50", "pytest>=8", "flake8>=7", "mypy>=1.11", "types-requests", "types-waitress"]
 
 [project.scripts]
 tracklater = "tracklater.web:main"
