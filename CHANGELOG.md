@@ -1,3 +1,15 @@
+2.0.0 (not released)
+
+- Rewritten from scratch
+- Fill makes drafts. Nothing reaches Kimai before Send, and nothing is sent twice
+- Quiet half-hours, weekends and evenings are left out with the reason; long days and full months
+  are pointed out, and a customer's hard limit refuses
+- Codex chats are read beside Claude Code's
+- A source that fails is shown, not taken for an empty day
+- No answer of the server holds the settings or a key
+- Removed: Toggl, Clockify, Jira, Taiga, GitHub, Slack, Thyme and the fill by fixed rules.
+  Version 1.6.1 has them
+
 1.6.1
 
 - Bug fixes:

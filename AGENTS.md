@@ -1,25 +1,42 @@
 # Agent guide — TrackLater
 
-A Flask app that shows a day's clues (ActivityWatch, git, Kimai, …) on a timeline and bills time
-from them. Settings live in `~/.config/tracklater.json`, never in the repo; never commit API keys,
-and redact every credential in logs and output, whatever its setting is called (`CREDENTIALS` too).
+TrackLater turns the traces of a work week (chat messages, commits, computer use) into draft
+entries and sends the ones the owner approves to Kimai. Version 2 is a rewrite; what it does is
+described in `docs/features/`, each scenario with its test.
+
+**This repository is public.** No real hours, customers, projects, chat texts or keys in code,
+tests, issues or pull requests. Settings live in `~/.config/tracklater.json`, the owner's own
+guidebook in `~/.config/tracklater-guidebook.md`; redact every credential in logs and output.
+
+## The parts
+
+`config` `times` `store` ← `sources/*` `kimai` `checks` `ai` `edits` ← `sending` ← `jobs` ← `web`
+
+A part uses only the ones before it (`tests/test_parts.py` holds the exact list).
+
+- `kimai.py` has the one function that can change real records, and `sending.py` is the only
+  caller of `write`. A draft is saved as `sending` before its request leaves.
+- `checks.py` holds the billing rules. Do not repeat them in the page, a prompt or a guide.
+- A failed read is an error to show, never an empty day.
+- Times are stored as UTC seconds. Only `times.py` turns them into days and clocks.
 
 ## Running the tests
 
-Python 3.12 with uv, from the repository root:
+    uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e '.[test]'
+    .venv/bin/pytest -q && .venv/bin/mypy && .venv/bin/flake8
 
-    uv run --no-project --python 3.12 --with-requirements requirements-testing.txt pytest -q -p no:cacheprovider
+They take seconds and use a fake Kimai. `Python application` on GitHub runs the same three.
+Prove a pull request's head with them as an `agentdeck job --verification`.
 
-Prove a pull request's head with that command as an `agentdeck job --verification`.
+## Trying it
 
-The suite is green, and so is `mypy tracklater`. The `Python application` GitHub workflow runs
-flake8, mypy and pytest on Python 3.12 on every push; keep all three passing.
+    TRACKLATER_TRIAL=1 TRACKLATER_PORT=5099 .venv/bin/tracklater
+
+A trial copy reads the real sources and Kimai but refuses every write, and keeps its drafts in
+its own `trial.db`. Never try anything against the real Kimai without it.
 
 ## The running copy
 
-bazzite runs TrackLater as the user service `tracklater.service` from
-`~/.local/share/tracklater/src` (https://bazzite.taile8d16e.ts.net:5012). A merge does not update
-it; pull that checkout and `systemctl --user restart tracklater` when asked.
-
-Deleting an entry removes it from its service (Kimai: `DELETE timesheets/<id>`). Confirm each
-inferred entry with the owner before deleting it.
+bazzite still runs version 1 as the user service `tracklater.service` from
+`~/.local/share/tracklater/src` (https://bazzite.taile8d16e.ts.net:5012). Leave it alone until the
+owner names the day to switch.
