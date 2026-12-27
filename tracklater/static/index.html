@@ -1,199 +1,42 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="en">
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
-    <title>VUE SPA</title>
-    <link href='https://fonts.googleapis.com/css?family=Roboto:300,400,500,700|Material+Icons' rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/vuetify@2.x/dist/vuetify.min.css" rel="stylesheet">
-    <link href="https://unpkg.com/vis-timeline@7.3.7/dist/vis-timeline-graph2d.css" rel="stylesheet" type="text/css" />
-    <style>
-    .toolbar {
-        position:fixed; /* fixing the position takes it out of html flow - knows
-                        nothing about where to locate itself except by browser
-                        coordinates */
-        left:0;           /* top left corner should start at leftmost spot */
-        top:0;            /* top left corner should start at topmost spot */
-        width:100vw;      /* take up the full browser width */
-        z-index:200;  /* high z index so other content scrolls underneath */
-        height:110px;     /* define height for content */
-        background-color: white;
-    }
-    .toolbar-separator {
-        height: 110px;
-    }
-    .my-timeline {
-      min-height: 220px;
-    }
-    .vis-timeline {
-      width: 100%;
-    }
-    .point-color-red * {
-      border-color: red !important;
-    }
-    .point-color-blue * {
-      border-color: blue !important;
-    }
-    .point-color-green * {
-      border-color: green !important;
-    }
-    /* Unsynced/edited toggl drafts: dashed outline + a draft dot so it is clear
-       at a glance which entries still need a "Save week" push to Toggl. */
-    .vis-item.draft {
-      border-style: dashed !important;
-      border-width: 2px !important;
-      opacity: 0.82;
-    }
-    .vis-item.draft .vis-item-content::after {
-      content: " ●";
-      opacity: 0.7;
-      font-size: 9px;
-      vertical-align: super;
-    }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>TrackLater</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
 </head>
-
 <body>
-
-<v-app id="app" app v-cloak>
-<home></home>
-</v-app>
-<script src="https://unpkg.com/axios/dist/axios.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/vue@2.6.11/dist/vue.js"></script>
-<script src="https://unpkg.com/http-vue-loader"></script>
-<script src="https://cdn.jsdelivr.net/npm/vuetify@2.x/dist/vuetify.js"></script>
-<script src="https://unpkg.com/vuex@3.1.1"></script>
-<script src="https://unpkg.com/vis-timeline@7.3.7/dist/vis-timeline-graph2d.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.21/lodash.min.js" integrity="sha512-WFN04846sdKMIP5LKNphMaWzU7YpMyCU245etK3g/2ARYbPK9Ub18eG+ljU96qKRCWh+quCY7yefSmlkQw1ANQ==" crossorigin="anonymous"></script>
-<!-- Vue Pages and Components here -->
-<script src='/static/home.vue.js'></script>
-<script src='/static/toolbar.vue.js'></script>
-<script src='/static/daytimeline.vue.js'></script>
-<script src='/static/timeline.vue.js'></script>
-
-
-<script>
-function _handleFailure(error) {
-    if (error.response == undefined) {
-        console.log(error);
-        return;
-    }
-    document.open();
-    document.write(error.response.data);
-    document.close();
-}
-
-Date.prototype.addHours= function(h){
-    var copiedDate = new Date();
-    copiedDate.setTime(this.getTime() + (h*60*60*1000)); 
-    return copiedDate;
-}
-
-const store = new Vuex.Store({
-  state: {
-    selectedEntry: null,
-    inputTitle: "",
-    inputIssue: null,
-    modules: {},
-    loading: {},
-    currentWeek: null,
-    settings: {},
-    suggestions: [],
-  },
-  mutations: {
-    updateModules(state, value) {
-      state.modules = Object.assign({}, Object.assign(state.modules, value));
-    },
-    setSettings(state, value) {
-      state.settings = value;
-    },
-    setSuggestions(state, value) {
-      state.suggestions = value || [];
-    },
-    setSelectedEntry(state, value) {
-      state.selectedEntry = value
-    },
-    setInput(state, {title, issue}) {
-      state.inputTitle = title
-      state.inputIssue = issue
-    },
-    setCurrentWeek(state, currentWeek) {
-      state.currentWeek = currentWeek;
-    },
-    setLoading(state, {module_name, loading}) {
-      Vue.set(state.loading, module_name, loading);
-    },
-    setEntries(state, {module_name, entries}) {
-      Vue.set(state.modules[module_name], 'entries', entries);
-    },
-  },
-  getters: {
-    getFrom: (state) => {
-      return (new Date(Date.parse(state.currentWeek))).getTime()
-    },
-    getTo: (state) => {
-      let myDate = new Date();
-      myDate.setTime((new Date(Date.parse(state.currentWeek))).getTime() + ((24*60*60*1000) * 7))
-      return myDate.getTime()
-    },
-    getProjectId: (state) => (group, preferredModule) => {
-        const moduleNames = preferredModule
-            ? [preferredModule].concat(
-                Object.keys(state.modules).filter((m) => m !== preferredModule)
-              )
-            : ["toggl"].concat(
-                Object.keys(state.modules).filter((m) => m !== "toggl")
-              );
-        for (let module_name of moduleNames) {
-            if (!state.modules[module_name]) {
-                continue;
-            }
-            const projects = state.modules[module_name].projects || [];
-            for (let _project of projects) {
-                if ((_project.title || "").toLowerCase().includes("vika")) {
-                    continue
-                }
-                if (_project.group == group) {
-                    return _project.id;
-                }
-            }
-        }
-        return null;
-    },
-    findIssue: (state) => (title) => {
-        for (let module_name in state.modules) {
-            const _issues = state.modules[module_name].issues || [];
-            for (let i=0; i<_issues.length; i++) {
-                if (`${_issues[i].key} ${_issues[i].title}` === title) {
-                    return _issues[i];
-                }
-            }
-        }
-        return null;
-    },
-    findIssueByKey: (state) => (key) => {
-        for (let module_name in state.modules) {
-            const _issues = state.modules[module_name].issues || [];
-            for (let i=0; i<_issues.length; i++) {
-                if (_issues[i].key === key) {
-                    return _issues[i];
-                }
-            }
-        }
-        return null;
-    },
-  }
-})
-var app = new Vue({
-    el: '#app',
-    watch: {},
-    methods: {},
-    store,
-    vuetify: new Vuetify(),
-})
-</script>
-
+<header>
+  <div class="bar">
+    <h1 id="title">TrackLater</h1>
+    <button data-do="week" data-by="-7" aria-label="Previous week">‹</button>
+    <button data-do="week" data-by="7" aria-label="Next week">›</button>
+    <button data-do="today">This week</button>
+    <span class="zoom" role="group" aria-label="Zoom">
+      <button data-do="zoom" data-by=".667" aria-label="Zoom out">−</button>
+      <button data-do="zoom" data-by="1.5" aria-label="Zoom in">+</button>
+      <button data-do="wholeday">Whole day</button>
+    </span>
+    <span class="grow"></span>
+    <span id="read" class="small mut"></span>
+    <button data-do="fetch">Read again</button>
+    <button data-do="fill" id="fill">Fill empty days</button>
+    <button data-do="send" id="send" class="main" disabled>Nothing to send</button>
+  </div>
+  <div id="meters"></div>
+</header>
+<main>
+  <div id="notices" aria-live="polite"></div>
+  <div id="days"><p class="mut">Loading…</p></div>
+</main>
+<aside id="editor" aria-label="Entry" hidden></aside>
+<dialog id="sending" aria-label="Send to Kimai"></dialog>
+<div id="tip" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="/static/page.js"></script>
 </body>
-
 </html>

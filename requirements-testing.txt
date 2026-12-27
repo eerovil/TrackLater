@@ -1,9 +1,0 @@
--r requirements.txt
-
-pytest
-requests_mock
-pdbpp
-pytest-cov
-flake8
-types-pytz
-mypy

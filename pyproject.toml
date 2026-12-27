@@ -1,6 +1,30 @@
 [build-system]
-requires = [
-    "setuptools>=42",
-    "wheel"
-]
+requires = ["setuptools>=70"]
 build-backend = "setuptools.build_meta"
+
+[project]
+name = "tracklater"
+version = "2.0.0"
+description = "Turn the traces of a work week into billed hours: draft, check, send"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = ["flask>=3.1", "requests>=2.32", "waitress>=3.0"]
+
+[project.optional-dependencies]
+test = ["playwright>=1.50", "pytest>=8", "flake8>=7", "mypy>=1.11", "types-requests", "types-waitress"]
+
+[project.scripts]
+tracklater = "tracklater.web:main"
+
+[tool.setuptools]
+packages = ["tracklater", "tracklater.sources"]
+
+[tool.setuptools.package-data]
+tracklater = ["static/*", "guidebook.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+packages = ["tracklater"]
