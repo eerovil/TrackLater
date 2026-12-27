@@ -40,6 +40,13 @@ Feature: Reading the traces of a day
       When both are read
       Then each message is there once
 
+    # Old: timemodules/claude.py: Parser.get_messages
+    # Test: tests/test_sources.py::test_messages_typed_in_a_side_chat_count
+    Scenario: A message typed in a side chat counts
+      Given a side chat begins with a copy of its main chat
+      When I typed a message in the side chat
+      Then the message is shown
+
     # Old: timemodules/claude.py: INCLUDE_UNGROUPED
     # Test: tests/test_sources.py::test_folders_that_are_not_work_are_left_out
     @changed

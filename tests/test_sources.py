@@ -152,6 +152,22 @@ def test_agentdecks_log_decides_where_it_reaches(talk):
         ('09:00', 'acme', 'shop: Answer: Blue'), ('10:00', 'acme', 'shop: (message)')]
 
 
+def test_messages_typed_in_a_side_chat_count(talk):
+    brief = '(From the deck: you are the side chat of chat x, a copy. Read `x`.)\n\n'
+    talk.write([talk.user('08:00', 'Sent by an agent to the main chat'),
+                talk.user('08:10', f'It said "{brief}"'),
+                talk.user('08:20', brief + 'How is it going?'),
+                talk.user('08:30', 'Your queued job finished'), talk.user('08:40', 'Thanks')])
+    talk.deck()
+    db = sqlite3.connect(talk.root / 'deck.db')     # the log covers the day, in another chat
+    db.execute('INSERT INTO chat_person_sends VALUES (?,?)', ('main', stamp('07:00')))
+    db.commit()
+    db.close()
+    assert talk.read() == [
+        ('07:00', None, 'chat: (message)'), ('08:20', 'acme', 'shop: How is it going?'),
+        ('08:40', 'acme', 'shop: Thanks')]
+
+
 def test_unreadable_chats_are_a_problem_not_an_empty_day(talk):
     assert chats.read(talk.config, START, END) == ([], ['No chat transcripts were found'])
     path = talk.write([talk.user('08:00', 'Fix the cart')])
