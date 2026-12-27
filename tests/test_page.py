@@ -7,11 +7,11 @@ import threading
 import time
 
 import pytest
-from conftest import FRIDAY, OTHER, PROJECT, SATURDAY, at
+from conftest import FRIDAY, OTHER, PROJECT, SATURDAY, SETTINGS, at
 from playwright.sync_api import expect, sync_playwright
 from werkzeug.serving import make_server
 
-from tracklater import checks
+from tracklater import checks, config
 from tracklater.store import Trace
 
 THURSDAY = '2026-03-05'
@@ -370,10 +370,141 @@ def test_p15_on_a_phone(browser, world):
         assert page.tab.evaluate('document.documentElement.scrollWidth') == 390
         assert page.day().locator('.scroll').evaluate('one => one.scrollWidth') > 800
         page.block('Cart').tap()
+        page.press('Close')
+        page.block('Cart').tap()
         page.tab.get_by_role('button', name='Starts later').tap()
         page.wait(lambda: page.entries() == [('08:30', '10:00', 'Cart')])
         page.tab.get_by_role('button', name='Close').tap()
         expect(page.tab.locator('#editor')).to_be_hidden()
+        assert page.faults == []
+    finally:
+        page.close()
+
+
+def across(page, name='chats', day=FRIDAY):
+    """The minutes at the left and right edge of what is seen of a row."""
+    return page.tab.evaluate("""([day, name]) => {   // in one go: the page may be drawn again
+        const lane = document.querySelector(`[data-section="${day}"] [data-source=${name}]`);
+        const seen = lane.closest('.scroll').getBoundingClientRect();
+        const box = lane.getBoundingClientRect();
+        return [seen.left + 84, seen.right].map(x =>
+            Math.round(360 + (x - box.left) / box.width * 840));}""", [day, name])
+
+
+def all_alike(page):
+    seen = [across(page, day=f'2026-03-0{n}') for n in range(2, 9)]
+    return max(abs(a - b) for one in seen for a, b in zip(one, seen[0])) <= 1
+
+
+def test_p18_ctrl_and_the_wheel_zoom_around_the_pointer(world, page):
+    traces(world)
+    world.draft('09:00', '09:30', title='A title that needs some room')
+    page.open()
+    whole = across(page)
+    x, y = page.spot('chats', '09:20')
+    page.tab.mouse.move(x, y)
+    page.tab.keyboard.down('Control')
+    for _ in range(8):
+        page.tab.mouse.wheel(0, -100)
+    page.tab.keyboard.up('Control')
+    page.wait(lambda: across(page)[1] - across(page)[0] < 250)
+    page.tab.mouse.move(x + 1, y)          # the same place is still 9:20
+    expect(page.tab.locator('#tip')).to_contain_text('09:20')
+    assert all_alike(page)
+    expect(page.day().locator('.axis')).to_contain_text('09:15')
+    assert page.block('A title').locator('b').evaluate('b => b.scrollWidth <= b.clientWidth')
+    page.tab.mouse.click(x, y)
+    expect(page.tab.locator('#raw')).to_contain_text('09:00–09:30 only')
+    page.tab.keyboard.press('Escape')
+    # A plain wheel moves the page, not the zoom.
+    zoomed, top = across(page), page.tab.evaluate('scrollY')
+    page.tab.mouse.move(x, y)
+    page.tab.mouse.wheel(0, 200)
+    page.wait(lambda: page.tab.evaluate('scrollY') > top)
+    assert across(page) == zoomed
+    page.press('Whole day')
+    assert across(page) == whole
+
+
+def test_p20_p23_zoomed_in_everything_still_hits_the_right_time(world, page):
+    traces(world)
+    world.draft('12:00', '14:00')
+    page.open()
+    for _ in range(3):
+        page.press('Zoom in')
+    before = across(page)
+    page.lane('mac', THURSDAY).scroll_into_view_if_needed()
+    page.tab.mouse.move(*page.spot('mac', '13:00', THURSDAY))
+    page.tab.mouse.wheel(60, 0)
+    page.wait(lambda: across(page) != before and all_alike(page))
+    label = page.day().locator('.label').first.bounding_box()
+    assert label['x'] == page.day().locator('.scroll').bounding_box()['x']
+    page.drag(page.spot('bill', '13:00'), page.spot('bill', '13:40'))
+    page.wait(lambda: page.entries() == [('12:30', '14:30', 'Cart')])
+    expect(page.block('Cart')).to_have_attribute('aria-label', re.compile('^12:30 to 14:30'))
+    seen = across(page)
+    assert seen != before and all_alike(page)
+    page.press('Previous week')
+    expect(page.day('2026-02-27')).to_be_visible()
+    page.press('Next week')
+    expect(page.block('Cart')).to_be_visible()
+    assert across(page) == seen and all_alike(page)
+    for _ in range(3):
+        page.press('Zoom out')
+    assert across(page) == [360, 1200]
+
+
+def test_p19_two_fingers_zoom_on_a_phone(browser, world):
+    traces(world)
+    world.draft('15:00', '15:30', title='Short')
+    page = Page(browser, world, viewport={'width': 390, 'height': 800}, has_touch=True,
+                is_mobile=True)
+    touch = page.context.new_cdp_session(page.tab)
+
+    def fingers(*paths, steps=12):
+        """Each finger goes from its first place to its second, as on a real screen."""
+        def points(part):
+            return [{'x': a + (c - a) * part, 'y': b + (d - b) * part, 'id': n}
+                    for n, ((a, b), (c, d)) in enumerate(paths)]
+        send = touch.send
+        send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': points(0)})
+        for step in range(1, steps + 1):
+            send('Input.dispatchTouchEvent', {'type': 'touchMove',
+                                              'touchPoints': points(step / steps)})
+            page.tab.wait_for_timeout(16)
+        send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        page.tab.wait_for_timeout(300)
+
+    def under(x):
+        box = page.lane('chats').bounding_box()
+        return 360 + (x - box['x']) / box['width'] * 840
+    try:
+        page.open()
+        page.lane('chats').scroll_into_view_if_needed()
+        y = page.lane('chats').bounding_box()['y'] + 15
+        width, middle = page.lane('chats').bounding_box()['width'], under(220)
+        fingers(((190, y), (120, y)), ((250, y), (320, y)))
+        assert page.lane('chats').bounding_box()['width'] > 2.5 * width
+        assert abs(under(220) - middle) < 6 and all_alike(page)
+        assert page.tab.evaluate('visualViewport.scale') == 1
+        # One finger sideways moves in time, and up and down the page.
+        there, top = under(220), page.tab.evaluate('scrollY')
+        fingers(((300, y), (180, y)))
+        assert under(220) > there + 15 and all_alike(page)
+        assert page.tab.evaluate('scrollY') == top
+        there = across(page)
+        fingers(((220, y), (221, y - 150)))
+        assert page.tab.evaluate('scrollY') > top + 80 and across(page) == there
+        page.tab.evaluate('scrollTo(0, 0)')
+        page.tab.get_by_role('button', name='Whole day').tap()
+        assert across(page) == [360, 1200]
+        assert page.day().locator('.scroll').evaluate(
+            'one => one.scrollWidth === one.clientWidth')
+        # Even the shortest entry is no wider than its time.
+        assert page.block('Short').bounding_box()['width'] <= (
+            page.lane('bill').bounding_box()['width'] / 28)
+        page.tab.get_by_role('button', name='Zoom in').tap()
+        assert across(page) != [360, 1200]
         assert page.faults == []
     finally:
         page.close()
@@ -404,6 +535,20 @@ def test_p17_a_trial_copy_says_so(browser, trial):
         expect(page.tab.locator('#send')).to_be_disabled()
     finally:
         page.close()
+
+
+def test_every_group_has_its_own_name_and_colour(world, page):
+    groups = [f'group{n}' for n in range(12)]
+    world.config = config.parse({**SETTINGS, 'KIMAI': {
+        'global': SETTINGS['KIMAI']['global'],
+        **{group: {'NAME': 'Acme Oy', 'PROJECTS': {'Site': ''}} for group in groups}}})
+    world.start()
+    page.server.app = world.app
+    legend = page.open().tab.locator('.legend span')
+    assert legend.all_inner_texts()[:12] == groups
+    colours = legend.locator('i').evaluate_all(
+        'all => all.slice(0, 13).map(one => getComputedStyle(one).backgroundColor)')
+    assert len(set(colours)) == 13     # "no client" has its own too
 
 
 def test_moving_between_weeks(world, page):

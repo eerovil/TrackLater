@@ -13,7 +13,8 @@ const place = (from, to, gap = 0) =>
 export function colour(project) {
   const groups = [...new Set(state.week.projects.map((p) => p.group))];
   const at = groups.indexOf((project || '').split(':')[0]);
-  return at < 0 ? 'var(--none)' : `var(--c${at % 6})`;
+  if (at < 0) return 'var(--none)';
+  return at < 10 ? `var(--c${at})` : `hsl(${at * 137.5 % 360} 60% 30%)`;   // never one twice
 }
 
 function setClock() {
@@ -61,19 +62,19 @@ function lines(items) {
   });
 }
 
-function bill(day, grid) {
+function bill(day) {
   const items = entries(day), at = lines(items);
   const moved = state.week.days.flatMap((d) => d.drafts).filter((draft) => draft.op === 'change'
     && draft.base.day === day.day && (draft.base.from !== draft.from || draft.base.to !== draft.to));
   return `<div class="lane bill" data-day="${day.day}" style="--deep:${Math.max(0, ...at) + 1}">${
-    grid}${moved.map(({base}) =>
+    moved.map(({base}) =>
     `<div class="was" style="${place(minutes(base.start), minutes(base.end), 1)}"></div>`).join('')
   }${items.map((item, n) => block(item, at[n])).join('')}${day.uncovered.map((start) =>
     `<div class="open" style="${place(minutes(start), minutes(start) + HALF, 2)}"></div>`)
     .join('')}</div>`;
 }
 
-function marks(day, source, grid) {
+function marks(day, source) {
   const all = state.traces[day.day];
   let inside = '', hidden = 0;
   if (!all) inside = '<span class="say mut">Loading…</span>';
@@ -85,9 +86,9 @@ function marks(day, source, grid) {
     inside = shown.map((row) => `<i style="left:${percent(row.s)}%;width:max(3px,${
       percent(row.e) - percent(row.s)}%);background:${colour(row.group)}"></i>`).join('');
   }
-  return `<div class="label">${SOURCES[source]}${
+  return `<div class="row"><div class="label">${SOURCES[source]}${
     hidden ? `<small>${hidden} at other hours</small>` : ''}</div>
-    <div class="lane" data-day="${day.day}" data-source="${source}">${grid}${inside}</div>`;
+    <div class="lane" data-day="${day.day}" data-source="${source}">${inside}</div></div>`;
 }
 
 // Which sources have not been read for a day, or failed.
@@ -114,7 +115,7 @@ function flags(day) {
     + found.map((text) => `<span class="flag">${esc(text)}</span>`).join('');
 }
 
-function section(day, grid, axis) {
+function section(day) {
   const waiting = day.hours !== day.hours_in_kimai
     ? `, now ${hours(day.hours_in_kimai)} in Kimai` : '';
   const filled = day.billed.length + day.drafts.length;
@@ -125,15 +126,15 @@ function section(day, grid, axis) {
       title="Replaces only drafts you have not touched" ${
       state.job?.running ? 'disabled' : ''}>${filled ? 'Fill again' : 'Fill'}</button>` : ''}
     <button class="link" data-do="add" data-day="${day.day}">Add entry</button></div>
-    <div class="scroll"><div class="rows">${marks(day, 'mac', grid)}${marks(day, 'git', grid)}
-    <div class="label">Billed</div>${bill(day, grid)}${marks(day, 'chats', grid)}
-    <div></div><div class="axis num">${axis}</div></div></div></section>`;
+    <div class="scroll"><div class="rows"><div class="ticks"></div>${marks(day, 'mac')}
+    ${marks(day, 'git')}<div class="row"><div class="label">Billed</div>${bill(day)}</div>
+    ${marks(day, 'chats')}<div class="axis num"></div></div></div></section>`;
 }
 
 function legend() {
-  const groups = new Map(state.week.projects.map((p) => [p.group, p.customer]));
-  return `<div class="legend small mut">${[...groups].map(([group, customer]) =>
-    `<span><i style="background:${colour(group)}"></i>${esc(customer)}</span>`).join('')}
+  const groups = new Set(state.week.projects.map((p) => p.group));
+  return `<div class="legend small mut">${[...groups].map((group) =>
+    `<span><i style="background:${colour(group)}"></i>${esc(group)}</span>`).join('')}
     <span><i style="background:var(--none)"></i>no client</span>
     <span>Striped: left out by the checks</span>
     <span><i style="background:var(--warn);height:5px;margin-bottom:2px"></i>your messages, but
@@ -142,34 +143,28 @@ function legend() {
 
 export function drawDays() {
   setClock();
-  let grid = '', axis = '';
-  for (let m = first + 60; m < last; m += 60) {
-    grid += `<u style="left:${percent(m)}%"></u>`;
-    if (m / 60 % 2 === 0) axis += `<span style="left:${percent(m)}%">${m / 60 % 24}</span>`;
-  }
   const box = document.querySelector('#days');
-  const scrolled = [...box.querySelectorAll('[data-section]')].map((one) =>
-    [one.dataset.section, one.querySelector('.scroll').scrollLeft]);
   const focused = box.contains(document.activeElement)
     ? document.activeElement.dataset.key : null;
   box.innerHTML = legend() + [...state.week.days].reverse()
-    .map((day) => section(day, grid, axis)).join('')
+    .map(section).join('')
     + `<p class="mut small">With a mouse: drag an entry to move it, drag its edge to change its
     length, double-click the Billed row to add one. Click any other row for its raw data.
-    On a phone: swipe a day sideways, tap an entry to change it.</p>`;
-  for (const [day, left] of scrolled) {
-    const section = box.querySelector(`[data-section="${day}"] .scroll`);
-    if (section) section.scrollLeft = left;
-  }
+    Ctrl or Cmd with the wheel, or a pinch, zooms. On a phone: swipe a day sideways, pinch to
+    zoom, tap an entry to change it.</p>`;
   if (focused) box.querySelector(`[data-key="${focused}"]`)?.focus({preventScroll: true});
+}
+
+export function minuteAt(lane, x) {
+  const box = lane.getBoundingClientRect();
+  return first + (x - box.left) / box.width * (last - first);
 }
 
 // The day and minute under the pointer, when it is on a row.
 export function under(event) {
   const lane = event.target.closest?.('.lane');
   if (!lane) return null;
-  const box = lane.getBoundingClientRect();
-  const at = first + (event.clientX - box.left) / box.width * (last - first);
+  const at = minuteAt(lane, event.clientX);
   return {lane, day: lane.dataset.day, minute: Math.max(first, Math.min(last - 1, Math.floor(at)))};
 }
 

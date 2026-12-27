@@ -5,6 +5,7 @@ import {drawDays, freeSpot, under, unread} from './timeline.js';
 import {dragging, drop, letGo, press, pull} from './drag.js';
 import {drawEditor} from './editor.js';
 import {drawRaw, drawRows, openRaw} from './raw.js';
+import {applyZoom, wholeDay, zoomBy} from './zoom.js';
 import {hide, hover} from './hover.js';
 import {listen, openSending, sendLabel, toSend} from './sending.js';
 
@@ -24,6 +25,7 @@ function draw() {
   drawNotices();
   if (state.week) {
     drawDays();
+    applyZoom();
     drawEditor();
   }
   drawRaw();
@@ -244,6 +246,8 @@ const step = (item, edge, by) => {
 const actions = {
   week: ({by}) => go(later(state.week?.days[0].day || state.day, +by)),
   today: () => go(''),
+  zoom: ({by}) => zoomBy(+by),
+  wholeday: wholeDay,
   reload: () => readAll(),
   fetch: () => start('fetch', {first: state.week.days[0].day, last: state.week.days[6].day}),
   fill: () => start('fill', {first: state.week.days[0].day,

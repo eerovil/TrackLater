@@ -104,3 +104,11 @@ Feature: Changing entries by hand
       Given a source failed, a day was not filled or a send got no clear answer
       When I open the week
       Then the page says so on the day and at the top
+
+    # Old: none
+    # Test: tests/test_page.py::test_p18_ctrl_and_the_wheel_zoom_around_the_pointer, tests/test_page.py::test_p19_two_fingers_zoom_on_a_phone
+    @page
+    Scenario: Zooming the timeline
+      Given a week is open on a computer or a phone
+      When I pinch, or turn the wheel with Ctrl or Cmd
+      Then all days zoom together around that time, and the rest of the page does not

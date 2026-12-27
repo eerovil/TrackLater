@@ -1,7 +1,7 @@
 // Moving an entry and changing its length with the mouse. Everything lands on half-hours.
 import {entry} from './state.js';
 import {HALF, clock, minutes, snap} from './text.js';
-import {ends, movable} from './timeline.js';
+import {ends, minuteAt, movable} from './timeline.js';
 
 const STILL = 5;   // pixels the pointer may move before a press is a drag
 let held = null;
@@ -14,7 +14,7 @@ export function press(event) {
   const item = entry(block.dataset.key);
   if (!item || !movable(item)) return;
   const lane = block.closest('.lane');
-  held = {item, block, lane, x: event.clientX, edge: event.target.dataset.edge, moved: false};
+  held = {item, block, lane, x: event.clientX, from: minuteAt(lane, event.clientX), edge: event.target.dataset.edge, moved: false};
 }
 
 export function pull(event) {
@@ -30,7 +30,7 @@ export function pull(event) {
     held.ghost.classList.add('ghost');
     held.block.classList.add('lifted');
   }
-  const by = (event.clientX - held.x) / held.lane.getBoundingClientRect().width * (last - first);
+  const by = minuteAt(held.lane, event.clientX) - held.from;   // right also if the row has moved
   let start = minutes(held.item.start), end = minutes(held.item.end);
   if (held.edge === 'start') start = Math.max(first, Math.min(snap(start + by), end - HALF));
   else if (held.edge) end = Math.min(last, Math.max(snap(end + by), start + HALF));
