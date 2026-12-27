@@ -59,7 +59,7 @@ def test_early_and_late_hours_wait_for_a_yes(world):
 
 def test_a6_a17_unreadable_chats_stop_the_fill_and_keep_old_traces(busy):
     busy.run('fetch')
-    before = busy.web.get(f'/api/traces?day={FRIDAY}').json['traces']
+    before = busy.traces()
     busy.found['chats'] = []
     busy.problems['chats'] = ['A chat could not be read (OSError)']
     job = busy.run('fill')
@@ -67,7 +67,7 @@ def test_a6_a17_unreadable_chats_stop_the_fill_and_keep_old_traces(busy):
     assert busy.day()['drafts'] == [] and busy.prompts == []
     fetched = busy.week()['fetches']['chats'][FRIDAY]
     assert fetched['at'] and 'could not be read' in fetched['error']
-    assert busy.web.get(f'/api/traces?day={FRIDAY}').json['traces'] == before
+    assert busy.traces() == before
 
 
 def test_a17_without_mac_or_git_the_fill_goes_on_and_says_so(busy):
@@ -225,15 +225,15 @@ def test_half_hours_stay_on_the_clock_when_kimai_cuts_them(busy):
 def test_well_read_old_chats_are_not_read_again(busy, monkeypatch):
     monkeypatch.setattr(time, 'time', lambda: float(at(SATURDAY, '12:00')))
     busy.jobs.fetch(jobs.Job('fetch', [FRIDAY]))
-    before = busy.day()['marks']['chats']
+    before = busy.traces()
     busy.found['chats'] = []
     monkeypatch.setattr(time, 'time', lambda: float(at('2026-04-20', '12:00')))
     busy.jobs.fetch(jobs.Job('fetch', [FRIDAY]))
-    assert before and busy.day()['marks']['chats'] == before
+    assert before and busy.traces() == before
     busy.jobs.fetch(jobs.Job('fetch', [SATURDAY]))      # read late the first time: read again
     busy.message(SATURDAY, '09:00')
     busy.jobs.fetch(jobs.Job('fetch', [SATURDAY]))
-    assert len(busy.day(SATURDAY)['marks']['chats']) == 1
+    assert len(busy.traces(SATURDAY)) == 1
 
 
 def test_an_entry_that_ends_before_it_starts_is_a_bad_answer(busy):

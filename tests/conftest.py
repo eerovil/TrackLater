@@ -182,6 +182,9 @@ class World:
     def day(self, day=FRIDAY):
         return next(d for d in self.week(day)['days'] if d['day'] == day)
 
+    def traces(self, day=FRIDAY):
+        return self.web.get(f'/api/traces?day={day}').json['traces']
+
     def run(self, kind, first=FRIDAY, last=None, **more):
         self.post(kind, 202, first=first, last=last or first, **more)
         limit = time.time() + 10

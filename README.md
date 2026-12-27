@@ -94,6 +94,7 @@ JSON in and out. Every write needs `Content-Type: application/json`; an error is
 
 | Address | Does |
 |---|---|
+| `GET /` | the page, `tracklater/static/index.html` |
 | `GET /api/week?day=` | the week around a day: entries, drafts, hours, warnings, what was read and when |
 | `GET /api/traces?day=` | the raw traces of a day |
 | `GET /api/job` | how the running fetch or fill is doing |

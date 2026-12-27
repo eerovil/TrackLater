@@ -12,6 +12,16 @@ def test_a19_foreign_host_names_are_refused(world, host, status):
     assert world.web.get('/api/week', headers={'Host': host}).status_code == status
 
 
+def test_the_page_is_at_the_root(world, tmp_path):
+    world.web.application.static_folder = str(tmp_path)
+    missing = world.web.get('/')
+    assert missing.status_code == 404 and missing.json['error']
+    (tmp_path / 'index.html').write_text('<h1>Week</h1>')
+    answer = world.web.get('/')
+    assert (answer.status_code, answer.mimetype, answer.text) == (200, 'text/html', '<h1>Week</h1>')
+    assert world.web.get('/', headers={'Host': 'evil.test'}).status_code == 400
+
+
 def test_more_host_names_come_from_the_settings(tmp_path):
     settings = config.parse({**SETTINGS, 'WEB': {'HOSTS': ['time.example']}})
     client = web.create_app(settings, str(tmp_path / 'a.db')).test_client()

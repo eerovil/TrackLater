@@ -57,9 +57,6 @@ class Views:
         covered += [(draft.start, draft.end) for draft in drafts]   # left out ones too
         changing = {draft.kimai_id for draft in drafts}
         here = [row for row in billed if start <= row.start < end]
-        marks: dict[str, list[list[int]]] = {'chats': [], 'mac': [], 'git': []}
-        for trace in traces:
-            marks[trace.source].append([trace.start, trace.end])
         rules = checks.Day(self.config, self.clock, day, traces)
         return {
             'day': day, 'from': start, 'to': end,
@@ -69,8 +66,7 @@ class Views:
             'hours_in_kimai': checks.hours(here), 'hours': checks.hours(rows),
             'warnings': checks.day_warnings(self.config, rows),
             'uncovered': [self.clock.shown(day, half) for half in
-                          rules.uncovered(covered)],
-            'marks': marks}
+                          rules.uncovered(covered)]}
 
     def week(self, day: str) -> dict[str, Any]:
         week = week_of(day)
@@ -151,6 +147,10 @@ def create_app(config: settings.Config, database: str) -> Flask:
     def private(answer: Response) -> Response:
         answer.headers['Cache-Control'] = 'no-store'
         return answer
+
+    @app.get('/')
+    def page() -> Response:
+        return app.send_static_file('index.html')
 
     @app.get('/api/week')
     def week() -> Any:
